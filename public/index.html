@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Online Exam</title>
+<style>
+:root{--ink:#14213a;--soft:#566179;--line:#d5dbe6;--bg:#f2f4f8;--blue:#0b5394;--green:#1c7c48;--amber:#8a4f9e;--red:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:10px 18px;font-weight:600}
+button:hover{border-color:var(--blue)}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff}
+button.main:hover{background:#08406f}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #7db4e6;outline-offset:2px}
+.card{width:min(480px,calc(100% - 32px));margin:9vh auto 0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:32px}
+h1{font-size:24px;line-height:1.25;margin:0 0 6px}
+.card p{margin:0 0 16px;color:var(--soft)}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input{width:100%;padding:11px 12px;border:1px solid #9aa5b8;border-radius:6px;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+.card button.main{width:100%;margin-top:22px}
+.err{color:var(--red);font-weight:600;margin-top:14px}
+.card ul{padding-left:20px;margin:0}.card li{margin:7px 0}
+#exam{height:100vh;display:grid;grid-template:auto 1fr/1fr 290px}
+header{grid-column:1/-1;background:var(--ink);color:#fff;display:flex;align-items:center;gap:24px;padding:10px 24px}
+header b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#net{font-size:14px}
+#clock{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;min-width:92px;text-align:right}
+#clock.low{color:#ffb4ab}
+#main{display:flex;flex-direction:column;min-height:0;position:relative;background:#fff;overflow:hidden}
+#q{flex:1;overflow:auto;padding:28px 36px;position:relative;z-index:1}
+#mark{position:absolute;inset:-20%;transform:rotate(-24deg);display:flex;flex-wrap:wrap;gap:70px 60px;color:#14213a;opacity:.06;font-weight:700;font-size:20px;pointer-events:none;z-index:2}
+.meta{color:var(--soft);display:flex;justify-content:space-between;margin-bottom:14px}
+#text{font-size:19px;white-space:pre-wrap;max-width:75ch;margin-bottom:22px;overflow-wrap:anywhere}
+.opt{display:flex;gap:14px;align-items:flex-start;width:100%;max-width:760px;text-align:left;font-weight:400;padding:13px 16px;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.opt i{font-style:normal;font-weight:700;width:18px;flex:none}
+.opt[aria-checked=true]{border-color:var(--blue);background:#e6f0fa;box-shadow:inset 0 0 0 1px var(--blue)}
+.nav{display:flex;gap:10px;padding:14px 36px;border-top:1px solid var(--line);z-index:3;background:#fff}
+.nav .gap{flex:1}
+aside{border-left:1px solid var(--line);padding:20px;overflow:auto;display:flex;flex-direction:column}
+#pal{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0 18px}
+#pal button{padding:0;height:40px;font-variant-numeric:tabular-nums}
+.k-seen{border-color:var(--red)!important;color:var(--red)}
+.k-done{background:var(--green)!important;border-color:var(--green)!important;color:#fff}
+.k-mark{background:var(--amber)!important;border-color:var(--amber)!important;color:#fff}
+#pal .cur{outline:3px solid var(--ink);outline-offset:1px}
+.key{font-size:14px;display:grid;gap:7px;color:var(--soft)}
+.key span{display:inline-block;width:18px;height:18px;border:1px solid var(--line);border-radius:4px;background:#fff;vertical-align:-4px;margin-right:8px}
+aside .main{margin-top:auto}
+#vio{font-size:14px;margin:18px 0;color:var(--soft)}
+.over{position:fixed;inset:0;background:var(--ink);display:grid;place-items:center;z-index:10}
+.over.warn{background:#5c0f0a}
+.over .card{margin:0}
+.row{display:flex;gap:10px;margin-top:22px}.row button{flex:1;margin:0!important}
+@media(max-width:800px){#exam{grid-template:auto 1fr auto/1fr;height:auto;min-height:100vh}aside{border-left:0;border-top:1px solid var(--line)}#q,.nav{padding-inline:18px}.nav{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<form class="card" id="login">
+  <h1>Exam login</h1>
+  <p>Use the roll number and code on your slip.</p>
+  <label for="roll">Roll number</label><input id="roll" autocomplete="off" spellcheck="false" required>
+  <label for="code">Exam code</label><input id="code" autocomplete="off" spellcheck="false" required maxlength="6">
+  <button class="main">Log in</button>
+  <div class="err" role="alert"></div>
+</form>
+
+<section class="card" id="lobby" hidden>
+  <h1 id="l-title"></h1><p id="l-who"></p>
+  <ul id="rules"></ul>
+  <button class="main" id="start"></button>
+  <div class="err" role="alert"></div>
+</section>
+
+<section id="exam" hidden>
+  <header><b id="e-title"></b><span id="e-who"></span><span id="net" role="status"></span><span id="clock" aria-label="Time left"></span></header>
+  <div id="main">
+    <div id="mark" aria-hidden="true"></div>
+    <div id="q"><div class="meta"><span id="qno"></span><span id="qmarks"></span></div><div id="text"></div><div id="opts" role="radiogroup" aria-labelledby="text"></div></div>
+    <div class="nav"><button id="prev">Previous</button><button id="clear">Clear answer</button><button id="review">Mark for review</button><span class="gap"></span><button id="next" class="main">Next</button></div>
+  </div>
+  <aside>
+    <b>Questions</b><div id="pal"></div>
+    <div class="key"><div><span class="k-done"></span>Answered</div><div><span class="k-seen"></span>Seen, not answered</div><div><span class="k-mark"></span>Marked for review</div><div><span></span>Not seen</div></div>
+    <div id="vio"></div>
+    <button class="main" id="finish">Submit exam</button>
+  </aside>
+</section>
+
+<div class="over warn" id="warn" hidden><div class="card" role="alertdialog" aria-labelledby="w-title">
+  <h1 id="w-title"></h1><p id="w-text"></p><p>The timer is still running. Your answers are safe.</p>
+  <button class="main" id="back">Return to exam</button></div></div>
+
+<div class="over" id="ask" hidden><div class="card" role="dialog" aria-labelledby="a-title">
+  <h1 id="a-title">Submit your exam?</h1><p id="a-text"></p><p>You can't change answers after submitting.</p>
+  <div class="row"><button id="no">Keep working</button><button class="main" id="yes">Submit</button></div></div></div>
+
+<div class="over" id="done" hidden><div class="card"><h1 id="d-title"></h1><p id="d-text"></p><button id="again" class="main">Check again</button></div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = (s, k, v) => { try { if (v === undefined) return s.getItem(k); v === null ? s.removeItem(k) : s.setItem(k, v); } catch { return null; } };
+const SEB = /\bSEB\b/.test(navigator.userAgent);
+let device = store(localStorage, "device");
+if (!device) store(localStorage, "device", device = crypto.randomUUID());
+
+let me = null, qs = [], answers = {}, pending = {}, events = [], seen = new Set(), marked = new Set();
+let cur = 0, endAt = 0, live = false, blocked = false, asking = false, lastSync = 0, sending = false, ending = false;
+const mono = () => performance.now(); // not affected by changing the PC clock
+
+async function call(path, data = {}, keepalive = false) {
+  const r = await fetch("/api/" + path, {
+    method: "POST", keepalive,
+    headers: { "content-type": "application/json", authorization: me ? `Bearer ${encodeURIComponent(me.roll)}~${me.token}` : "" },
+    body: JSON.stringify(data),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || "Server problem. Try again."), { status: r.status });
+  lastSync = mono();
+  return d;
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const say = (e) => (e.status ? e.message : "No connection to the exam server. Check the network and try again.");
+const show = (id) => { for (const s of ["login", "lobby", "exam"]) $(s).hidden = s !== id; };
+
+/* ---- login and waiting room ---- */
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("login").querySelector("button"), err = $("login").querySelector(".err");
+  btn.disabled = true; err.textContent = "";
+  try {
+    me = null;
+    const d = await call("login", { roll: $("roll").value, code: $("code").value, device });
+    me = { roll: d.roll, token: d.token };
+    store(sessionStorage, "me", JSON.stringify(me));
+    route(d);
+  } catch (x) { err.textContent = say(x); }
+  btn.disabled = false;
+};
+
+let state;
+function route(d) {
+  state = d; document.title = d.title;
+  if (d.status === "finished") return finished(d);
+  $("done").hidden = true; show("lobby");
+  $("l-title").textContent = d.title;
+  $("l-who").textContent = `${d.name} (${d.roll})`;
+  const rules = [
+    `You have ${d.durationMin} minutes. The timer starts when you press Start.`,
+    "Stay in fullscreen. Don't switch tabs, open other windows or refresh the page.",
+    `Violation number ${d.maxViolations} submits your exam automatically.`,
+    "Copy, paste, right-click and keyboard shortcuts are blocked and phones are not allowed.",
+    d.negative ? `Each wrong answer loses ${d.negative} marks.` : "There is no negative marking.",
+    "Answers save automatically. If the PC has a problem, call the invigilator.",
+  ];
+  $("rules").replaceChildren(...rules.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+  const b = $("start");
+  b.disabled = d.status === "waiting";
+  b.textContent = d.status === "waiting" ? "Waiting for the exam to open" : d.status === "active" ? "Continue exam" : "Start exam";
+}
+async function refresh() {
+  if (!me || live) return;
+  try { const d = await call("state"); if (!live) route(d); }
+  catch (x) { if (x.status === 401) logout(x.message); }
+}
+(function poll() { // spread out so 500 PCs don't ask at the same moment
+  setTimeout(async () => { if (state && state.status === "waiting") await refresh(); poll(); }, 25000 + Math.random() * 10000);
+})();
+function logout(msg) {
+  me = null; live = false; state = null; store(sessionStorage, "me", null);
+  for (const o of ["warn", "ask", "done"]) $(o).hidden = true;
+  show("login"); $("login").querySelector(".err").textContent = msg || "";
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+
+/* ---- starting ---- */
+async function goFull() {
+  if (SEB) return true;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    navigator.keyboard?.lock?.().catch(() => {}); // Chrome/Edge: captures Esc, Alt+Tab etc. where allowed
+    return true;
+  } catch { return false; }
+}
+$("start").onclick = async () => {
+  const err = $("lobby").querySelector(".err"); err.textContent = ""; $("start").disabled = true;
+  if (!(await goFull())) { err.textContent = "Fullscreen is needed. Use Chrome or Edge on a computer."; $("start").disabled = false; return; }
+  for (let i = 0; ; i++) {
+    try { begin(await call("start")); break; }
+    catch (x) {
+      if (i < 4 && (!x.status || x.status >= 500)) { await wait(800 * (i + 1) + Math.random() * 1500); continue; }
+      err.textContent = say(x); $("start").disabled = false; if (document.fullscreenElement) document.exitFullscreen(); break;
+    }
+  }
+};
+function begin(d) {
+  if (d.status === "finished") return finished(d);
+  state = d; qs = d.questions; answers = d.answers || {};
+  const old = JSON.parse(store(localStorage, "unsent:" + d.roll) || "{}");
+  pending = old.pending || {}; events = old.events || [];
+  for (const k in pending) pending[k] === null ? delete answers[k] : (answers[k] = pending[k]);
+  seen = new Set(Object.keys(answers).map((id) => qs.findIndex((q) => q.id == id)));
+  marked = new Set(); cur = 0; ending = false; blocked = false;
+  $("e-title").textContent = d.title; $("e-who").textContent = `${d.name} (${d.roll})`;
+  $("mark").replaceChildren(...Array.from({ length: 120 }, () => Object.assign(document.createElement("span"), { textContent: d.roll })));
+  $("pal").replaceChildren(...qs.map((_, i) => { const b = document.createElement("button"); b.textContent = i + 1; b.onclick = () => go(i); return b; }));
+  sync(d); $("done").hidden = $("warn").hidden = true; show("exam"); live = true; go(0); tick();
+  if (!document.fullscreenElement && !SEB) violation("fullscreen");
+}
+
+/* ---- question screen ---- */
+function go(i) {
+  cur = Math.max(0, Math.min(qs.length - 1, i)); seen.add(cur);
+  const q = qs[cur];
+  $("qno").textContent = `Question ${cur + 1} of ${qs.length}`;
+  $("qmarks").textContent = `${q.marks} mark${q.marks === 1 ? "" : "s"}`;
+  $("text").textContent = q.question;
+  $("opts").replaceChildren(...q.options.map((t, n) => {
+    const b = document.createElement("button"), k = document.createElement("i"), s = document.createElement("span");
+    b.className = "opt"; b.setAttribute("role", "radio"); k.textContent = "ABCD"[n]; s.textContent = t;
+    b.append(k, s); b.onclick = () => choose(n); return b;
+  }));
+  $("q").scrollTop = 0; paint();
+}
+function paint() {
+  const q = qs[cur];
+  [...$("opts").children].forEach((b, n) => b.setAttribute("aria-checked", answers[q.id] === n));
+  [...$("pal").children].forEach((b, i) => {
+    b.className = (marked.has(i) ? "k-mark" : answers[qs[i].id] !== undefined ? "k-done" : seen.has(i) ? "k-seen" : "") + (i === cur ? " cur" : "");
+  });
+  $("prev").disabled = cur === 0; $("next").disabled = cur === qs.length - 1;
+  $("clear").disabled = answers[q.id] === undefined;
+  $("review").textContent = marked.has(cur) ? "Remove mark" : "Mark for review";
+  $("vio").textContent = `Violations: ${state.violations} of ${state.maxViolations}`;
+}
+function choose(n) {
+  if (!live || blocked) return;
+  const id = qs[cur].id;
+  if (n === null) { delete answers[id]; pending[id] = null; } else { answers[id] = n; pending[id] = n; }
+  keep(); paint(); flush();
+}
+$("prev").onclick = () => go(cur - 1);
+$("next").onclick = () => go(cur + 1);
+$("clear").onclick = () => choose(null);
+$("review").onclick = () => { marked.has(cur) ? marked.delete(cur) : marked.add(cur); paint(); };
+
+/* ---- saving: unsent work is kept on the PC and retried ---- */
+function keep() {
+  const empty = !Object.keys(pending).length && !events.length;
+  store(localStorage, "unsent:" + me.roll, empty ? null : JSON.stringify({ pending, events }));
+}
+function sync(d) {
+  state = { ...state, ...d };
+  if (d.remaining !== null) endAt = mono() + d.remaining;
+}
+async function flush() {
+  if (!live || sending || ending) return;
+  sending = true;
+  try {
+    while (live && (events.length || Object.keys(pending).length)) {
+      let d;
+      if (Object.keys(pending).length) { // answers first, in case the violation ends the exam
+        const batch = { ...pending };
+        d = await call("save", { answers: batch });
+        for (const k in batch) if (pending[k] === batch[k]) delete pending[k];
+      } else {
+        const ev = events[0];
+        d = await call("violation", ev, true);
+        events = events.filter((x) => x.id !== ev.id);
+      }
+      keep(); sync(d); $("net").textContent = "Saved";
+      if (d.status === "finished") { finished(d); break; }
+      paint(); if (blocked) warnText();
+    }
+  } catch (x) {
+    if (x.status === 401) logout(x.message);
+    else $("net").textContent = "Offline, will retry";
+  }
+  sending = false;
+}
+setInterval(async () => {
+  if (!live || ending) return;
+  if (events.length || Object.keys(pending).length) return flush();
+  if (mono() - lastSync > 90000) {
+    try { const d = await call("state"); if (!live) return; sync(d); if (d.status === "finished") finished(d); else { $("net").textContent = "Saved"; paint(); } }
+    catch (x) { if (x.status === 401) logout(x.message); else $("net").textContent = "Offline, will retry"; }
+  }
+}, 4000);
+
+/* ---- timer and submitting ---- */
+function tick() {
+  if (!live) return;
+  const s = Math.max(0, Math.ceil((endAt - mono()) / 1000));
+  const p = (n) => String(n).padStart(2, "0");
+  $("clock").textContent = (s >= 3600 ? Math.floor(s / 3600) + ":" : "") + p(Math.floor(s / 60) % 60) + ":" + p(s % 60);
+  $("clock").className = s <= 300 ? "low" : "";
+  if (s === 0) return submit();
+  setTimeout(tick, 250);
+}
+$("finish").onclick = () => {
+  const left = qs.filter((q) => answers[q.id] === undefined).length;
+  $("a-text").textContent = left ? `${left} question${left === 1 ? " is" : "s are"} not answered.` : "All questions are answered.";
+  asking = true; $("ask").hidden = false; $("no").focus();
+};
+$("no").onclick = () => { asking = false; $("ask").hidden = true; };
+$("yes").onclick = submit;
+async function submit() {
+  if (ending || !live) return;
+  ending = true; $("ask").hidden = false; $("ask").querySelector(".row").hidden = true;
+  $("a-title").textContent = "Submitting"; $("a-text").textContent = "Please wait. Don't close this page.";
+  for (let i = 0; ; i++) {
+    try { const d = await call("submit", { answers: pending }); pending = {}; events = []; keep(); finished(d); break; }
+    catch (x) {
+      if (x.status === 401) { logout(x.message); break; }
+      $("a-text").textContent = "No connection yet, still trying. Call the invigilator if this stays.";
+      await wait(Math.min(8000, 1000 * (i + 1)) + Math.random() * 1000);
+    }
+  }
+  $("ask").hidden = true; $("ask").querySelector(".row").hidden = false; $("a-title").textContent = "Submit your exam?"; asking = false;
+}
+function finished(d) {
+  live = false; state = d;
+  for (const s of ["login", "lobby", "exam", "warn", "ask"]) $(s).hidden = true;
+  $("done").hidden = false; const bad = d.reason === "violations";
+  $("d-title").textContent = bad ? "Exam ended for violations" : "Exam submitted";
+  $("d-text").textContent = `${d.name} (${d.roll}). ` + ({
+    violations: `You reached ${d.maxViolations} violations, so your saved answers were submitted. Call the invigilator if this was a mistake.`,
+    time: "Time is up. Your saved answers were submitted.",
+    admin: "The invigilator ended the exam. Your saved answers were submitted.",
+  }[d.reason] || "Your answers were received. You can leave quietly.");
+  $("again").hidden = !bad && d.reason !== "admin";
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+$("again").onclick = refresh;
+
+/* ---- strict mode ---- */
+const WHY = { tab: "You left the exam tab.", focus: "You opened another window.", fullscreen: "You left fullscreen.", away: "You stayed away from the exam.", reload: "The page was refreshed or closed." };
+let awaySince = 0, lastWhy = "tab";
+const away = () => document.hidden || !document.hasFocus();
+function violation(type) {
+  if (!live || ending) return;
+  if (blocked && type !== "away") return; // one incident counts once
+  blocked = true; lastWhy = type; awaySince = mono();
+  events.push({ id: crypto.randomUUID(), type }); keep();
+  asking = false; $("ask").hidden = true; warnText(); $("warn").hidden = false; $("back").focus();
+  flush();
+}
+function warnText() {
+  $("w-title").textContent = `Warning: violation ${state.violations + events.length} of ${state.maxViolations}`;
+  $("w-text").textContent = `${WHY[lastWhy]} Your exam is submitted at violation ${state.maxViolations}.`;
+}
+$("back").onclick = async () => { if (await goFull()) { blocked = false; $("warn").hidden = true; } };
+document.addEventListener("visibilitychange", () => { if (document.hidden) violation("tab"); });
+window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) violation(document.hidden ? "tab" : "focus"); }, 300));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && !SEB) violation("fullscreen"); });
+setInterval(() => { if (live && blocked && away() && mono() - awaySince > 15000) violation("away"); }, 1000);
+window.addEventListener("beforeunload", (e) => { if (live) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("pagehide", () => { if (live && !ending) violation("reload"); });
+for (const t of ["contextmenu", "copy", "cut", "paste", "dragstart", "drop"])
+  document.addEventListener(t, (e) => { if (live) e.preventDefault(); });
+document.addEventListener("keydown", (e) => {
+  if (!live) return;
+  const plain = ["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(e.key);
+  if (!plain || e.ctrlKey || e.metaKey || e.altKey) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+history.pushState(null, ""); window.addEventListener("popstate", () => { if (live) history.pushState(null, ""); });
+
+/* ---- after a refresh ---- */
+try { me = JSON.parse(store(sessionStorage, "me")); } catch {}
+if (me) refresh();
+</script>
+</body>
+</html>

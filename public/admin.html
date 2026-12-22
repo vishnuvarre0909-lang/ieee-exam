@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Exam admin</title>
+<style>
+:root{--ink:#14213a;--soft:#566179;--line:#d5dbe6;--bg:#f2f4f8;--blue:#0b5394;--green:#1c7c48;--red:#b3261e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button,.file{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 14px;font-weight:600;display:inline-block}
+button:hover,.file:hover{border-color:var(--blue)}
+.main{background:var(--blue);border-color:var(--blue);color:#fff}.bad{color:var(--red)}
+button:disabled{opacity:.5}
+:focus-visible,.file:focus-within{outline:3px solid #7db4e6;outline-offset:2px}
+input,select{padding:8px 10px;border:1px solid #9aa5b8;border-radius:6px;background:#fff}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+#login{max-width:380px;margin:14vh auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:30px}
+#login input,#login button{width:100%;margin-top:12px}
+h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 4px}
+header{background:var(--ink);color:#fff;padding:14px 24px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+header h1{flex:1;min-width:200px}
+header select,header button:not(.main){color:var(--ink)}
+nav{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line);overflow:auto}
+nav button{border:0;border-radius:0;background:none;padding:13px 14px;border-bottom:3px solid transparent;color:var(--soft)}
+nav button[aria-selected=true]{border-color:var(--blue);color:var(--ink)}
+main{padding:22px 24px;max-width:1300px;margin:auto}
+.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:18px}
+.panel p{margin:0 0 14px;color:var(--soft);max-width:75ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.stats{display:flex;flex-wrap:wrap;gap:10px 34px;margin-bottom:16px}.stats b{font-size:26px;display:block;line-height:1.2;font-variant-numeric:tabular-nums}.stats span{color:var(--soft)}
+.scroll{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%}th,td{padding:9px 12px;text-align:left;border-bottom:1px solid #e8ecf2;white-space:nowrap}
+th{font-size:14px;color:var(--soft);background:#fafbfd}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.wrap{white-space:pre-wrap;min-width:260px;overflow-wrap:anywhere}
+td button{padding:4px 9px;font-size:14px;margin-right:5px}
+.s-active{color:var(--blue);font-weight:600}.s-finished{color:var(--green);font-weight:600}.s-absent{color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin:14px 0}
+.grid label{font-weight:600}.grid input:not([type=checkbox]){width:100%;margin-top:5px}.grid small{display:block;font-weight:400;color:var(--soft)}
+pre{background:#f2f4f8;padding:12px;border-radius:6px;overflow:auto;margin:0 0 14px;font-size:14px}
+#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:8px;max-width:90vw;z-index:9}#msg.bad{background:var(--red)}
+#slips{display:none}
+@media print{body>*:not(#slips){display:none!important}#slips{display:grid!important;grid-template-columns:1fr 1fr;gap:0}body{background:#fff}.slip{border:1px dashed #888;padding:14px 18px;break-inside:avoid}.slip b{font-size:20px;letter-spacing:3px;font-family:Consolas,monospace}}
+</style>
+</head>
+<body>
+<form id="login"><h1>Exam admin</h1><input id="pw" type="password" aria-label="Admin password" placeholder="Admin password" autocomplete="current-password" required><button class="main">Log in</button></form>
+
+<div id="app" hidden>
+<header><h1 id="title"></h1><span id="openState"></span><select id="batch" aria-label="Batch to open"></select><button id="toggle"></button></header>
+<nav role="tablist"><button data-t="live">Live monitor</button><button data-t="questions">Questions</button><button data-t="students">Students</button><button data-t="settings">Settings</button></nav>
+<main>
+<section id="t-live">
+  <div class="stats" id="stats"></div>
+  <div class="bar"><input id="find" type="search" placeholder="Find roll number or name" aria-label="Find student"><select id="filter" aria-label="Filter"><option value="">Everyone</option><option value="active">Writing now</option><option value="flag">Has violations</option><option value="finished">Finished</option><option value="waiting">Logged in, not started</option><option value="absent">Not logged in</option></select>
+  <button id="results" class="main">Download results</button><button id="vlog">Download violation log</button><button id="endall" class="bad">End exam for everyone</button></div>
+  <div class="scroll"><table><thead><tr><th>Roll number</th><th>Name</th><th>Batch</th><th>Status</th><th class="num">Time left</th><th class="num">Answered</th><th class="num">Violations</th><th class="num">Score</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section id="t-questions" hidden>
+  <div class="panel"><h2>Upload questions</h2><p>Use a CSV file with these columns. Leave C and D empty for True/False. Marks is optional. In Excel, choose Save As, then "CSV UTF-8".</p>
+  <pre>question,A,B,C,D,answer,marks
+Which data structure is FIFO?,Stack,Queue,Tree,Graph,B,1</pre>
+  <label class="file main">Choose questions CSV<input type="file" accept=".csv" id="qfile"></label></div>
+  <div class="bar"><b id="qcount"></b><span>Changing a correct answer here re-grades everyone.</span></div>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Question</th><th>Options</th><th>Correct</th><th class="num">Marks</th></tr></thead><tbody id="qrows"></tbody></table></div>
+</section>
+<section id="t-students" hidden>
+  <div class="panel"><h2>Upload students</h2><p>Use a CSV file with these columns. Each new student gets a random exam code. Uploading again adds new students and keeps existing codes. Batch is optional.</p>
+  <pre>roll,name,batch
+Y23CS001,Student Name,Lab 1</pre>
+  <div class="bar"><label class="file main">Choose students CSV<input type="file" accept=".csv" id="sfile"></label><button id="codes">Download codes</button><button id="print">Print code slips</button></div></div>
+</section>
+<section id="t-settings" hidden>
+  <form class="panel" id="set"><h2>Exam rules</h2><p>Changes to duration and question count apply to students who have not started yet.</p>
+  <div class="grid">
+    <label>Exam title<input name="title" required maxlength="120"></label>
+    <label>Duration in minutes<input name="duration_min" type="number" min="1" max="600" required></label>
+    <label>Questions per student<input name="per_student" type="number" min="0" max="1000" required><small>0 gives every question</small></label>
+    <label>Auto-submit at violation number<input name="max_violations" type="number" min="1" max="50" required></label>
+    <label>Marks lost per wrong answer<input name="negative" type="number" min="0" max="100" step="any" required></label>
+    <label><input name="seb_only" type="checkbox"> Safe Exam Browser only<small>Blocks normal Chrome and Edge. A basic check, not proof.</small></label>
+  </div><button class="main">Save settings</button></form>
+  <div class="panel"><h2>Clear data</h2><p>Deletes every attempt, answer and violation. Use it after a trial run. Download results first.</p>
+  <div class="bar"><input id="del" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><label><input type="checkbox" id="delst"> Also delete the student list</label><button id="clear" class="bad">Clear data</button></div></div>
+</section>
+</main></div>
+<div id="slips"></div><div id="msg" role="status" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let pw = "", data = null, tab = "live";
+try { pw = sessionStorage.getItem("pw") || ""; } catch {}
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+let mt; function msg(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : ""; $("msg").hidden = false; clearTimeout(mt); mt = setTimeout(() => ($("msg").hidden = true), bad ? 8000 : 3500); }
+async function api(path, post) {
+  const r = await fetch("/api/admin/" + path, { method: post ? "POST" : "GET", headers: { authorization: "Bearer " + encodeURIComponent(pw), "content-type": "application/json" }, body: post && JSON.stringify(post) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Server problem");
+  return d;
+}
+const act = (fn) => async (e) => { try { await fn(e); } catch (x) { msg(x.message, true); } };
+
+$("login").onsubmit = act(async (e) => { e.preventDefault(); pw = $("pw").value; await enter(); });
+async function enter() {
+  await load(); try { sessionStorage.setItem("pw", pw); } catch {}
+  $("login").hidden = true; $("app").hidden = false; fillSettings(); open("live");
+}
+async function load() { data = await api("overview"); draw(); }
+setInterval(() => { if (data && tab === "live" && !document.hidden) load().catch(() => {}); }, 10000);
+
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => open(b.dataset.t);
+function open(t) {
+  tab = t;
+  for (const b of document.querySelectorAll("nav button")) { b.setAttribute("role", "tab"); b.setAttribute("aria-selected", b.dataset.t === t); $("t-" + b.dataset.t).hidden = b.dataset.t !== t; }
+  if (t === "questions") loadQs().catch((x) => msg(x.message, true));
+  if (t === "settings") fillSettings();
+}
+
+const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const LABEL = { active: "Writing", finished: "Finished", waiting: "Logged in", absent: "Not logged in" };
+const REASON = { violations: "violations", time: "time up", admin: "ended by admin", submitted: "submitted" };
+function draw() {
+  const s = data.settings, st = data.students;
+  $("title").textContent = s.title;
+  $("openState").textContent = s.is_open ? `Open for ${s.open_batch || "all batches"}` : "Closed to new starts";
+  const batches = [...new Set(st.map((x) => x.batch).filter(Boolean))].sort(), sel = $("batch"), was = sel.dataset.ready ? sel.value : s.open_batch;
+  sel.replaceChildren(new Option("All batches", ""), ...batches.map((b) => new Option(b, b)));
+  sel.value = batches.includes(was) ? was : ""; sel.dataset.ready = 1; sel.disabled = !!s.is_open;
+  $("toggle").textContent = s.is_open ? "Stop new starts" : "Open exam"; $("toggle").className = s.is_open ? "" : "main";
+  const n = (f) => st.filter(f).length;
+  $("stats").replaceChildren(...[[st.length, "students"], [n((x) => x.status === "waiting"), "logged in, waiting"], [n((x) => x.status === "active"), "writing now"], [n((x) => x.status === "finished"), "finished"], [n((x) => x.violations), "with violations"], [data.questionCount, "questions in bank"]].map(([v, t]) => { const d = el("div"); d.append(el("b", v), el("span", t)); return d; }));
+  rows();
+}
+function rows() {
+  const q = $("find").value.trim().toLowerCase(), f = $("filter").value;
+  const list = data.students.filter((s) => (!q || (s.roll + " " + s.name).toLowerCase().includes(q)) && (!f || (f === "flag" ? s.violations > 0 : s.status === f)));
+  $("rows").replaceChildren(...list.map((s) => {
+    const tr = el("tr"), on = s.status === "active", done = s.status === "finished", td = el("td");
+    const btn = (t, a, ask) => { const b = el("button", t); b.onclick = act(async () => { if (ask && !confirm(ask)) return; await api("action", { roll: s.roll, action: a }); msg(`${t}: ${s.roll}`); await load(); }); td.append(b); };
+    if (done) btn("Resume", "resume", `Let ${s.roll} continue with the time they had left and clear their violations?`);
+    if (on) { btn("+5 min", "extend"); btn("End", "end", `End the exam for ${s.roll}?`); }
+    if (s.logged_in) btn("Release login", "release", `Release ${s.roll} so they can log in on another computer?`);
+    tr.append(el("td", s.roll), el("td", s.name), el("td", s.batch), el("td", LABEL[s.status] + (done ? `, ${REASON[s.reason]}` : ""), "s-" + s.status),
+      el("td", on ? mmss(s.remaining) : "", "num"), el("td", s.count === undefined ? "" : `${s.correct + s.wrong}/${s.count}`, "num"),
+      el("td", s.violations || "", "num bad"), el("td", done ? `${s.score}/${s.total}` : "", "num"), td);
+    return tr;
+  }));
+  if (!list.length) { const td = el("td", data.students.length ? "No students match." : "No students yet. Add them in the Students tab."); td.colSpan = 9; const tr = el("tr"); tr.append(td); $("rows").append(tr); }
+}
+$("find").oninput = $("filter").onchange = () => rows();
+$("toggle").onclick = act(async () => {
+  const s = data.settings;
+  if (!s.is_open && (!data.questionCount || !data.students.length)) throw new Error("Upload questions and students first.");
+  await api("open", { open: !s.is_open, batch: s.is_open ? "" : $("batch").value }); await load();
+});
+$("endall").onclick = act(async () => { if (!confirm("End the exam now for everyone who is writing? Their saved answers will be submitted.")) return; await api("end-all", {}); await load(); });
+
+/* ---- CSV ---- */
+function parseCSV(text) {
+  const out = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"' && !cell) q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); out.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (q) throw new Error("A quotation mark in the CSV is never closed.");
+  if (cell || row.length) { row.push(cell); out.push(row); }
+  return out.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
+}
+async function readCSV(input, need) {
+  const buf = await input.files[0].arrayBuffer(); input.value = "";
+  let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("windows-1252").decode(buf); }
+  const [head = [], ...body] = parseCSV(text), cols = head.map((h) => h.toLowerCase());
+  for (const n of need) if (!cols.includes(n)) throw new Error(`The first row needs a "${n}" column.`);
+  return body.map((r, i) => {
+    if (r.length > cols.length && r.slice(cols.length).some(Boolean)) throw new Error(`Row ${i + 2} has too many columns. Put text with commas inside "quotes".`);
+    return Object.fromEntries(cols.map((c, j) => [c, r[j] || ""]));
+  });
+}
+function save(name, rows) {
+  const cell = (v) => { v = String(v ?? ""); if (/^[=+@\t]|^-(?!\d)/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v; };
+  const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" })); a.download = name; a.click();
+}
+$("qfile").onchange = act(async (e) => {
+  const list = (await readCSV(e.target, ["question", "a", "b", "answer"])).map((r, i) => {
+    const at = `Row ${i + 2}: `, opts = [r.a, r.b, r.c, r.d].map((x) => x || "");
+    while (opts.length > 2 && !opts.at(-1)) opts.pop();
+    const answer = "ABCD".indexOf(r.answer.toUpperCase() || "?"), marks = r.marks ? Number(r.marks) : 1;
+    if (!r.question) throw new Error(at + "question is empty."); if (opts.some((o) => !o)) throw new Error(at + "an option is empty.");
+    if (r.answer.length !== 1 || answer < 0 || answer >= opts.length) throw new Error(at + "answer must be the letter of a filled option."); if (!(marks > 0)) throw new Error(at + "marks must be above 0.");
+    return { question: r.question, options: opts, answer, marks };
+  });
+  const d = await api("questions", { questions: list }); msg(`${d.count} questions uploaded`); await load(); await loadQs();
+});
+async function loadQs() {
+  const qs = await api("questions"); $("qcount").textContent = `${qs.length} questions`;
+  $("qrows").replaceChildren(...qs.map((q) => {
+    const tr = el("tr"), td = el("td"), s = el("select"); s.setAttribute("aria-label", `Correct answer for question ${q.id}`);
+    q.options.forEach((_, i) => s.append(new Option("ABCD"[i], i))); s.value = q.answer; td.append(s);
+    s.onchange = act(async () => { try { await api("answer-key", { id: q.id, answer: Number(s.value) }); q.answer = Number(s.value); msg(`Question ${q.id} updated`); await load(); } catch (x) { s.value = q.answer; throw x; } });
+    tr.append(el("td", q.id), el("td", q.question, "wrap"), el("td", q.options.map((o, i) => "ABCD"[i] + ". " + o).join("\n"), "wrap"), td, el("td", q.marks, "num")); return tr;
+  }));
+}
+$("sfile").onchange = act(async (e) => { const d = await api("students", { students: await readCSV(e.target, ["roll", "name"]) }); msg(`${d.count} students uploaded`); await load(); });
+$("codes").onclick = act(async () => save("exam-codes.csv", [["roll", "name", "batch", "code"], ...(await api("codes")).map((s) => [s.roll, s.name, s.batch, s.code])]));
+$("print").onclick = act(async () => {
+  $("slips").replaceChildren(...(await api("codes")).map((s) => { const d = el("div", undefined, "slip"); d.append(el("div", data.settings.title), el("div", `${s.roll}, ${s.name}` + (s.batch ? ` (${s.batch})` : "")), el("div", location.host), el("b", s.code)); return d; }));
+  print();
+});
+$("results").onclick = act(async () => {
+  await load();
+  const done = data.students.filter((s) => s.count !== undefined).sort((a, b) => b.score - a.score || a.takenSec - b.takenSec);
+  save("exam-results.csv", [["rank", "roll", "name", "batch", "score", "out of", "correct", "wrong", "not answered", "minutes taken", "violations", "status"],
+    ...done.map((s, i) => [i + 1, s.roll, s.name, s.batch, s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, (s.takenSec / 60).toFixed(1), s.violations, s.status === "active" ? "still writing" : REASON[s.reason]]),
+    ...data.students.filter((s) => s.count === undefined).map((s) => ["", s.roll, s.name, s.batch, "", "", "", "", "", "", "", "did not start"])]);
+});
+$("vlog").onclick = act(async () => save("violation-log.csv", [["roll", "what happened", "time", "cleared by admin"], ...(await api("violations")).map((v) => [v.roll, v.type, new Date(v.at).toLocaleString("en-IN"), v.cleared ? "yes" : ""])]));
+
+/* ---- settings ---- */
+function fillSettings() { for (const i of $("set").elements) if (i.name) i.type === "checkbox" ? (i.checked = !!data.settings[i.name]) : (i.value = data.settings[i.name]); }
+$("set").onsubmit = act(async (e) => { e.preventDefault(); const b = {}; for (const i of $("set").elements) if (i.name) b[i.name] = i.type === "checkbox" ? i.checked : i.value; await api("settings", b); msg("Settings saved"); await load(); });
+$("clear").onclick = act(async () => { await api("clear", { confirm: $("del").value, students: $("delst").checked }); $("del").value = ""; msg("Data cleared"); await load(); });
+
+if (pw) enter().catch(() => { pw = ""; });
+</script>
+</body>
+</html>

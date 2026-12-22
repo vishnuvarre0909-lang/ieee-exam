@@ -1,0 +1,6 @@
+question,A,B,C,D,answer,marks
+Which data structure is FIFO?,Stack,Queue,Tree,Graph,B,1
+"What does this print?
+print(2 ** 3)",6,8,9,23,B,1
+"Which of these are loops in C: for, while, if?",Only for,for and while,All three,Only if,B,2
+A binary search needs sorted data.,True,False,,,A,1

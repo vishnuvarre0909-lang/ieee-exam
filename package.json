@@ -1,0 +1,14 @@
+{
+  "name": "ieee-exam",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:local": "wrangler d1 execute ieee-exam --local --file=schema.sql",
+    "db:live": "wrangler d1 execute ieee-exam --remote --file=schema.sql",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.2"
+  }
+}

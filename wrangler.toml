@@ -1,0 +1,11 @@
+name = "ieee-exam"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ieee-exam"
+database_id = "15b378b4-8591-4aed-8a01-f8401c23a719"
