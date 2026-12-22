@@ -28,7 +28,7 @@ To try it on your own PC first: make a file named `.dev.vars` containing `ADMIN_
 1. New students register on the spot with the same link. Everyone logs in with roll number + phone number and sees the rules. Start stays locked.
 2. Choose a batch (or all) and press **Open exam**. Each student's timer begins when they press Start.
 3. After everyone has started, press **Stop new starts**. Students already writing are not affected.
-4. When finished, press **Download results**.
+4. When finished, press **Download results** and choose Excel, PDF or CSV.
 
 | Problem | Fix in Live monitor |
 |---|---|

@@ -39,6 +39,8 @@ td button{padding:4px 9px;font-size:14px;margin-right:5px}
 .grid label{font-weight:600}.grid input:not([type=checkbox]){width:100%;margin-top:5px}.grid small{display:block;font-weight:400;color:var(--soft)}
 pre{background:#f2f4f8;padding:12px;border-radius:6px;overflow:auto;margin:0 0 14px;font-size:14px}
 #msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:8px;max-width:90vw;z-index:9}#msg.bad{background:var(--red)}
+.pick{display:grid;gap:10px;margin-top:16px}#paper{display:none}
+@media print{@page{size:A4 landscape;margin:10mm}body{background:#fff}body>*:not(#paper){display:none!important}#paper{display:block}#paper p{margin:2px 0 10px}#paper th,#paper td{white-space:normal;font-size:9pt;padding:3px 6px;border:1px solid #999}#paper tr{break-inside:avoid}#paper thead{display:table-header-group}}
 #link{flex:1;min-width:220px}
 dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:min(420px,calc(100% - 32px))}dialog::backdrop{background:#14213a99}
 dialog label{display:block;font-weight:600;margin-top:12px}dialog input{width:100%;margin-top:4px}dialog .bar{margin:18px 0 0}
@@ -86,6 +88,7 @@ Which data structure is FIFO?,Stack,Queue,Tree,Graph,B,1</pre>
   <div class="bar"><input id="del" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><label><input type="checkbox" id="delst"> Also delete the student list</label><button id="clear" class="bad">Clear data</button></div></div>
 </section>
 </main></div>
+<dialog id="fdlg" aria-labelledby="ftitle"><h2 id="ftitle">Choose a format</h2><div class="pick"><button class="main" data-f="xlsx">Excel</button><button data-f="pdf">PDF or print</button><button data-f="csv">CSV</button><button id="fcancel">Cancel</button></div></dialog><div id="paper"></div>
 <dialog id="sdlg" aria-labelledby="stitle"><form id="sform"><h2 id="stitle"></h2>
 <label>Full name<input name="name" required maxlength="80"></label><label>Roll number<input name="roll" required maxlength="40" autocomplete="off"></label><label>Phone number<input name="phone" type="tel" required maxlength="16" autocomplete="off"></label><label>Batch (optional)<input name="batch" maxlength="40"></label>
 <p id="serr" class="bad" role="alert"></p><div class="bar"><button class="main">Save</button><button type="button" id="scancel">Cancel</button></div></form></dialog><div id="msg" role="status" hidden></div>
@@ -184,10 +187,59 @@ async function readCSV(input, need) {
     return Object.fromEntries(cols.map((c, j) => [c, r[j] || ""]));
   });
 }
-function save(name, rows) {
+/* ---- downloads: Excel, PDF or CSV ---- */
+let out = null;
+function save(name, rows) { out = { name: name.replace(".csv", ""), rows }; $("fdlg").showModal(); }
+function give(blob, name) { const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+function asCSV(rows) {
   const cell = (v) => { v = String(v ?? ""); if (/^[=+@\t]|^-(?!\d)/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v; };
-  const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" })); a.download = name; a.click();
+  return new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" });
 }
+function zip(files) { // plain zip without compression, enough for an .xlsx
+  const enc = new TextEncoder(), parts = [], dir = []; let at = 0;
+  const crc = (d) => { let c = -1; for (const x of d) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
+  const pack = (list) => { const b = new DataView(new ArrayBuffer(list.reduce((n, [w]) => n + w, 0))); let p = 0; for (const [w, v] of list) { w === 2 ? b.setUint16(p, v, true) : b.setUint32(p, v, true); p += w; } return new Uint8Array(b.buffer); };
+  for (const [name, text] of Object.entries(files)) {
+    const n = enc.encode(name), d = enc.encode(text), info = [[2, 20], [2, 0], [2, 0], [2, 0], [2, 0x21], [4, crc(d)], [4, d.length], [4, d.length], [2, n.length], [2, 0]];
+    parts.push(pack([[4, 0x04034b50], ...info]), n, d);
+    dir.push(pack([[4, 0x02014b50], [2, 20], ...info, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), n);
+    at += 30 + n.length + d.length;
+  }
+  const size = dir.reduce((n, d) => n + d.length, 0), count = dir.length / 2;
+  return new Blob([...parts, ...dir, pack([[4, 0x06054b50], [2, 0], [2, 0], [2, count], [2, count], [4, size], [4, at], [2, 0]])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+function asExcel(rows) {
+  const x = (v) => String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = "http://schemas.openxmlformats.org/", S = M + "spreadsheetml/2006/main", R = M + "officeDocument/2006/relationships", P = M + "package/2006/";
+  const last = String.fromCharCode(64 + rows[0].length) + rows.length;
+  const cols = rows[0].map((_, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(45, 4 + Math.max(...rows.map((r) => String(r[i] ?? "").length)))}" customWidth="1"/>`).join("");
+  const body = rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => {
+    const at = `r="${String.fromCharCode(65 + j)}${i + 1}"${i ? "" : ' s="1"'}`;
+    return v === "" || v == null ? "" : typeof v === "number" ? `<c ${at}><v>${v}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+  }).join("") + "</row>").join("");
+  return zip({
+    "[Content_Types].xml": `${H}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    "_rels/.rels": `${H}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `${H}<workbook xmlns="${S}" xmlns:r="${R}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `${H}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+    "xl/styles.xml": `${H}<styleSheet xmlns="${S}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+    "xl/worksheets/sheet1.xml": `${H}<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${body}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`,
+  });
+}
+function asPDF({ name, rows }) { // the browser's print screen has "Save as PDF"
+  const t = el("table"), head = el("thead"), body = el("tbody");
+  rows.forEach((r, i) => { const tr = el("tr"); r.forEach((v) => tr.append(el(i ? "td" : "th", v ?? ""))); (i ? body : head).append(tr); });
+  t.append(head, body);
+  $("paper").replaceChildren(el("h1", data.settings.title), el("p", `${name.replaceAll("-", " ")}, ${new Date().toLocaleString("en-IN")}`), t);
+  const was = document.title; document.title = name; setTimeout(() => { print(); document.title = was; }, 150);
+}
+for (const b of document.querySelectorAll("[data-f]")) b.onclick = act(async () => {
+  $("fdlg").close();
+  if (b.dataset.f === "xlsx") give(asExcel(out.rows), out.name + ".xlsx");
+  if (b.dataset.f === "csv") give(asCSV(out.rows), out.name + ".csv");
+  if (b.dataset.f === "pdf") asPDF(out);
+});
+$("fcancel").onclick = () => $("fdlg").close();
 $("qfile").onchange = act(async (e) => {
   const list = (await readCSV(e.target, ["question", "a", "b", "answer"])).map((r, i) => {
     const at = `Row ${i + 2}: `, opts = [r.a, r.b, r.c, r.d].map((x) => x || "");
@@ -247,7 +299,7 @@ $("results").onclick = act(async () => {
   await load();
   const done = data.students.filter((s) => s.count !== undefined).sort((a, b) => b.score - a.score || a.takenSec - b.takenSec);
   save("exam-results.csv", [["rank", "roll", "name", "phone", "batch", "score", "out of", "correct", "wrong", "not answered", "minutes taken", "violations", "status"],
-    ...done.map((s, i) => [i + 1, s.roll, s.name, s.phone, s.batch, s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, (s.takenSec / 60).toFixed(1), s.violations, s.status === "active" ? "still writing" : REASON[s.reason]]),
+    ...done.map((s, i) => [i + 1, s.roll, s.name, s.phone, s.batch, s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, Number((s.takenSec / 60).toFixed(1)), s.violations, s.status === "active" ? "still writing" : REASON[s.reason]]),
     ...data.students.filter((s) => s.count === undefined).map((s) => ["", s.roll, s.name, s.phone, s.batch, "", "", "", "", "", "", "", "did not start"])]);
 });
 $("vlog").onclick = act(async () => save("violation-log.csv", [["roll", "what happened", "time", "cleared by admin"], ...(await api("violations")).map((v) => [v.roll, v.type, new Date(v.at).toLocaleString("en-IN"), v.cleared ? "yes" : ""])]));
