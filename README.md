@@ -20,8 +20,9 @@ To try it on your own PC first: make a file named `.dev.vars` containing `ADMIN_
 
 1. **Settings:** title, duration, questions per student, violation limit, negative marks.
 2. **Questions:** upload a CSV like `samples/questions.csv`. Put text that contains commas inside double quotes (Excel does this for you).
-3. **Students:** press Open registration and share the link. Students enter name, roll number and phone number. You can also add students one by one or upload a CSV like `samples/students.csv`.
-4. Do a trial with 5 to 10 people on the real lab PCs. Then use Settings > Clear data.
+3. **Teams:** set "Members per team" in Settings (1 = everyone writes alone). In the Teams tab, upload the Google Form responses as CSV (see `samples/teams.csv`). Repeated roll numbers are shown and left out before anything is saved. Any one member logs in with their own roll number and phone, and each team can write once.
+4. **Students (individual exams):** press Open registration and share the link. Students enter name, roll number and phone number. You can also add students one by one or upload a CSV like `samples/students.csv`.
+5. Do a trial with 5 to 10 people on the real lab PCs. Then use Settings > Clear data.
 
 ## On the day
 

@@ -23,6 +23,7 @@ label{display:block;font-weight:600;margin:16px 0 6px}
 input{width:100%;padding:11px 12px;border:1px solid #9aa5b8;border-radius:6px;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 .card button.main{width:100%;margin-top:22px}
 input.asis{text-transform:none}.card .note{margin:14px 0 0;font-size:14px}
+fieldset{border:0;border-top:1px solid var(--line);margin:22px 0 0;padding:0}legend{font-weight:700;font-size:17px;padding:0 10px 0 0}
 .link{border:0;background:none;padding:10px 0 0;margin-top:8px;color:var(--blue);text-decoration:underline}
 .err{color:var(--red);font-weight:600;margin-top:14px}
 .card ul{padding-left:20px;margin:0}.card li{margin:7px 0}
@@ -63,12 +64,10 @@ aside .main{margin-top:auto}
 <body>
 <form class="card" id="reg" hidden>
   <h1 id="r-title">Register</h1>
-  <p id="r-text">You will log in to the exam with your roll number and phone number.</p>
+  <p id="r-text"></p>
   <div id="r-fields">
-    <label for="r-name">Full name</label><input id="r-name" class="asis" autocomplete="name" required maxlength="80">
-    <label for="r-roll">Roll number</label><input id="r-roll" autocomplete="off" spellcheck="false" required maxlength="40">
-    <label for="r-phone">Phone number</label><input id="r-phone" type="tel" inputmode="tel" autocomplete="tel-national" required maxlength="16">
-    <button class="main">Register</button>
+    <div id="r-people"></div>
+    <button class="main" disabled>Register</button>
     <div class="err" role="alert"></div>
     <p class="note">Your details are shared with the event organisers.</p>
   </div>
@@ -153,15 +152,43 @@ $("reg").onsubmit = async (e) => {
   const btn = $("r-fields").querySelector("button"), err = $("r-fields").querySelector(".err");
   btn.disabled = true; err.textContent = "";
   try {
-    const d = await call("register", { name: $("r-name").value, roll: $("r-roll").value, phone: $("r-phone").value });
-    $("r-title").textContent = d.already ? "You were already registered" : "You are registered";
-    $("r-text").textContent = `Roll number ${d.roll}. Log in on your exam computer with this roll number and the phone number you entered.`;
+    const people = [...$("r-people").querySelectorAll(".person")].map((p) => Object.fromEntries([...p.querySelectorAll("input")].map((i) => [i.name, i.value])));
+    const team = teamSize > 1;
+    const d = await call("register", team ? { team: $("r-team").value, members: people } : people[0]);
+    $("r-title").textContent = d.already ? "You were already registered" : team ? "Your team is registered" : "You are registered";
+    $("r-text").textContent = team
+      ? `Team ID ${d.roll}. On your exam computer, any one member logs in with their own roll number and phone number. Your team can write only once.`
+      : `Roll number ${d.roll}. Log in on your exam computer with this roll number and the phone number you entered.`;
     $("r-fields").hidden = true; $("to-login").textContent = "Go to login";
-    $("roll").value = d.roll;
+    $("roll").value = people[0].roll;
   } catch (x) { err.textContent = say(x); }
   btn.disabled = false;
 };
-call("info").then((d) => { document.title = d.title; $("to-reg").hidden = !d.regOpen; }).catch(() => {});
+let teamSize = 0;
+function field(label, name, attrs = {}) {
+  const l = Object.assign(document.createElement("label"), { textContent: label }), i = document.createElement("input");
+  Object.assign(i, { name, required: true, autocomplete: "off", maxLength: 80 }, attrs); i.id = "f" + Math.random().toString(36).slice(2); l.htmlFor = i.id;
+  return [l, i];
+}
+function buildReg() {
+  const team = teamSize > 1, out = [];
+  $("r-title").textContent = team ? "Register your team" : "Register";
+  $("r-text").textContent = team ? `Enter all ${teamSize} members. A student can be in only one team, and each team writes the exam once.` : "You will log in to the exam with your roll number and phone number.";
+  if (team) { const [l, i] = field("Team name", "team", { className: "asis" }); i.id = l.htmlFor = "r-team"; out.push(l, i); }
+  for (let n = 1; n <= teamSize; n++) {
+    const p = document.createElement(team ? "fieldset" : "div"); p.className = "person";
+    if (team) p.append(Object.assign(document.createElement("legend"), { textContent: n === 1 ? "Member 1 (team leader)" : `Member ${n}` }));
+    p.append(...field("Full name", "name", { className: "asis" }), ...field("Roll number", "roll", { spellcheck: false, maxLength: 40 }), ...field("Phone number", "phone", { type: "tel", inputMode: "tel", maxLength: 16 }));
+    out.push(p);
+  }
+  $("r-people").replaceChildren(...out); $("r-fields").querySelector("button").disabled = false;
+}
+(async function info(tries) {
+  try {
+    const d = await call("info"); document.title = d.title; teamSize = d.teamSize; $("to-reg").hidden = !d.regOpen; buildReg();
+    if (teamSize > 1) $("login").querySelector("p").textContent = "Any one team member can log in with their own roll number and phone number.";
+  } catch { if (tries < 5) setTimeout(info, 3000, tries + 1); else $("r-text").textContent = "The form could not load. Refresh the page."; }
+})(0);
 
 /* ---- login and waiting room ---- */
 $("login").onsubmit = async (e) => {
@@ -184,8 +211,9 @@ function route(d) {
   if (d.status === "finished") return finished(d);
   $("done").hidden = true; show("lobby");
   $("l-title").textContent = d.title;
-  $("l-who").textContent = `${d.name} (${d.roll})`;
+  $("l-who").textContent = `${d.name} (${d.roll})` + (d.members && d.members.length ? `. Members: ${d.members.map((m) => `${m.name} (${m.roll})`).join(", ")}` : "");
   const rules = [
+    ...(d.team ? ["Your team can write only once, on one computer. After you start, no other member can log in anywhere else."] : []),
     `You have ${d.durationMin} minutes. The timer starts when you press Start.`,
     "Stay in fullscreen. Don't switch tabs, open other windows or refresh the page.",
     `Violation number ${d.maxViolations} submits your exam automatically.`,

@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS settings (
   seb_only INTEGER NOT NULL DEFAULT 0,
   is_open INTEGER NOT NULL DEFAULT 0,
   open_batch TEXT NOT NULL DEFAULT '',         -- '' = all batches
-  reg_open INTEGER NOT NULL DEFAULT 0          -- 1 = students can register themselves
+  reg_open INTEGER NOT NULL DEFAULT 0,         -- 1 = students can register themselves
+  team_size INTEGER NOT NULL DEFAULT 4         -- 1 = every student writes alone
 );
 INSERT OR IGNORE INTO settings (id) VALUES (1);
 
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS questions (
   marks REAL NOT NULL DEFAULT 1
 );
 
+-- One row per login. For a team, roll holds the team ID (TEAM001) and name the team name.
 CREATE TABLE IF NOT EXISTS students (
   roll TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -28,8 +30,20 @@ CREATE TABLE IF NOT EXISTS students (
   device TEXT,
   token TEXT,
   phone TEXT,                                  -- login is roll number + phone
-  registered_at INTEGER
+  registered_at INTEGER,
+  is_team INTEGER NOT NULL DEFAULT 0,
+  login_by TEXT                                -- roll number of the member who logged in
 ) WITHOUT ROWID;
+
+-- A roll number is the primary key, so nobody can be in two teams.
+CREATE TABLE IF NOT EXISTS members (
+  roll TEXT PRIMARY KEY,
+  team TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  pos INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS members_team ON members (team);
 
 CREATE TABLE IF NOT EXISTS attempts (
   roll TEXT PRIMARY KEY,

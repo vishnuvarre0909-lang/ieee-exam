@@ -41,6 +41,9 @@ pre{background:#f2f4f8;padding:12px;border-radius:6px;overflow:auto;margin:0 0 1
 #msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:8px;max-width:90vw;z-index:9}#msg.bad{background:var(--red)}
 .pick{display:grid;gap:10px;margin-top:16px}#paper{display:none}
 @media print{@page{size:A4 landscape;margin:10mm}body{background:#fff}body>*:not(#paper){display:none!important}#paper{display:block}#paper p{margin:2px 0 10px}#paper th,#paper td{white-space:normal;font-size:9pt;padding:3px 6px;border:1px solid #999}#paper tr{break-inside:avoid}#paper thead{display:table-header-group}}
+#tdlg,#udlg{width:min(680px,calc(100% - 32px));max-height:90vh;overflow:auto}#tpeople{margin-top:14px}#tpeople b{display:block;margin-top:14px}#tpeople div{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}#tpeople input{margin-top:6px}
+#ulist ul{margin:6px 0 14px;padding-left:20px;max-height:34vh;overflow:auto}#ulist b{display:block;margin-top:12px}
+td small{display:block;color:var(--soft);font-size:14px}.pl{white-space:pre-line}#paper td{white-space:pre-line!important}
 #link{flex:1;min-width:220px}
 dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:min(420px,calc(100% - 32px))}dialog::backdrop{background:#14213a99}
 dialog label{display:block;font-weight:600;margin-top:12px}dialog input{width:100%;margin-top:4px}dialog .bar{margin:18px 0 0}
@@ -51,13 +54,13 @@ dialog label{display:block;font-weight:600;margin-top:12px}dialog input{width:10
 
 <div id="app" hidden>
 <header><h1 id="title"></h1><span id="openState"></span><select id="batch" aria-label="Batch to open"></select><button id="toggle"></button></header>
-<nav role="tablist"><button data-t="live">Live monitor</button><button data-t="questions">Questions</button><button data-t="students">Students</button><button data-t="settings">Settings</button></nav>
+<nav role="tablist"><button data-t="live">Live monitor</button><button data-t="questions">Questions</button><button data-t="students" data-one="Students" data-team="Teams"></button><button data-t="settings">Settings</button></nav>
 <main>
 <section id="t-live">
   <div class="stats" id="stats"></div>
   <div class="bar"><input id="find" type="search" placeholder="Find roll number or name" aria-label="Find student"><select id="filter" aria-label="Filter"><option value="">Everyone</option><option value="active">Writing now</option><option value="flag">Has violations</option><option value="finished">Finished</option><option value="waiting">Logged in, not started</option><option value="absent">Not logged in</option></select>
   <button id="results" class="main">Download results</button><button id="vlog">Download violation log</button><button id="endall" class="bad">End exam for everyone</button></div>
-  <div class="scroll"><table><thead><tr><th>Roll number</th><th>Name</th><th>Batch</th><th>Status</th><th class="num">Time left</th><th class="num">Answered</th><th class="num">Violations</th><th class="num">Score</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th data-one="Roll number" data-team="Team ID"></th><th data-one="Name" data-team="Team"></th><th>Batch</th><th>Status</th><th class="num">Time left</th><th class="num">Answered</th><th class="num">Violations</th><th class="num">Score</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 <section id="t-questions" hidden>
   <div class="panel"><h2>Upload questions</h2><p>Use a CSV file with these columns. Leave C and D empty for True/False. Marks is optional. In Excel, choose Save As, then "CSV UTF-8".</p>
@@ -68,11 +71,11 @@ Which data structure is FIFO?,Stack,Queue,Tree,Graph,B,1</pre>
   <div class="scroll"><table><thead><tr><th>#</th><th>Question</th><th>Options</th><th>Correct</th><th class="num">Marks</th></tr></thead><tbody id="qrows"></tbody></table></div>
 </section>
 <section id="t-students" hidden>
-  <div class="panel"><h2>Registration</h2><p>Share this link before the event, and use it for on-the-spot registration too. Students enter their name, roll number and phone number.</p>
+  <div class="panel"><h2>Registration</h2><p>Share this link before the event, and use it for on-the-spot registration too. <span data-one="Students enter their name, roll number and phone number." data-team="The team leader enters the team name and every member's name, roll number and phone number. A roll number already in a team is refused."></span></p>
   <div class="bar"><input id="link" readonly aria-label="Registration link"><button id="copy">Copy link</button><button id="regtoggle"></button><b id="regstate"></b></div></div>
-  <div class="bar"><button id="add" class="main">Add student</button><label class="file">Upload CSV<input type="file" accept=".csv" id="sfile"></label><button id="list">Download student details</button><input id="sfind" type="search" placeholder="Find roll, name or phone" aria-label="Find student"><span id="scount"></span></div>
-  <p>CSV columns: roll, name, phone, batch. Phone and batch are optional. A student listed without a phone adds it by registering.</p>
-  <div class="scroll"><table><thead><tr><th>Roll number</th><th>Name</th><th>Phone</th><th>Batch</th><th>Added</th><th>Actions</th></tr></thead><tbody id="srows"></tbody></table></div>
+  <div class="bar"><button id="add" class="main" data-one="Add student" data-team="Add team"></button><label class="file">Upload CSV<input type="file" accept=".csv" id="sfile"></label><button id="list" data-one="Download student details" data-team="Download team details"></button><input id="sfind" type="search" placeholder="Find roll, name or phone" aria-label="Find student"><span id="scount"></span></div>
+  <p data-one="CSV columns: roll, name, phone, batch. Phone and batch are optional. A student listed without a phone adds it by registering." data-team="You can upload the Google Form responses as they are, if each column title says what it holds, such as: Team name, Member 1 name, Member 1 roll number, Member 1 phone. You see a check of repeated roll numbers before anything is saved."></p>
+  <div class="scroll"><table><thead><tr><th data-one="Roll number" data-team="Team ID"></th><th data-one="Name" data-team="Team"></th><th data-one="Phone" data-team="Members"></th><th>Batch</th><th>Added</th><th>Actions</th></tr></thead><tbody id="srows"></tbody></table></div>
 </section>
 <section id="t-settings" hidden>
   <form class="panel" id="set"><h2>Exam rules</h2><p>Changes to duration and question count apply to students who have not started yet.</p>
@@ -81,14 +84,19 @@ Which data structure is FIFO?,Stack,Queue,Tree,Graph,B,1</pre>
     <label>Duration in minutes<input name="duration_min" type="number" min="1" max="600" required></label>
     <label>Questions per student<input name="per_student" type="number" min="0" max="1000" required><small>0 gives every question</small></label>
     <label>Auto-submit at violation number<input name="max_violations" type="number" min="1" max="50" required></label>
+    <label>Members per team<input name="team_size" type="number" min="1" max="6" required><small>1 means every student writes alone</small></label>
     <label>Marks lost per wrong answer<input name="negative" type="number" min="0" max="100" step="any" required></label>
     <label><input name="seb_only" type="checkbox"> Safe Exam Browser only<small>Blocks normal Chrome and Edge. A basic check, not proof.</small></label>
   </div><button class="main">Save settings</button></form>
   <div class="panel"><h2>Clear data</h2><p>Deletes every attempt, answer and violation. Use it after a trial run. Download results first.</p>
-  <div class="bar"><input id="del" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><label><input type="checkbox" id="delst"> Also delete the student list</label><button id="clear" class="bad">Clear data</button></div></div>
+  <div class="bar"><input id="del" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><label><input type="checkbox" id="delst"> Also delete all students and teams</label><button id="clear" class="bad">Clear data</button></div></div>
 </section>
 </main></div>
 <dialog id="fdlg" aria-labelledby="ftitle"><h2 id="ftitle">Choose a format</h2><div class="pick"><button class="main" data-f="xlsx">Excel</button><button data-f="pdf">PDF or print</button><button data-f="csv">CSV</button><button id="fcancel">Cancel</button></div></dialog><div id="paper"></div>
+<dialog id="tdlg" aria-labelledby="ttitle"><form id="tform"><h2 id="ttitle"></h2>
+<label>Team name<input name="name" required maxlength="80"></label><label>Batch (optional)<input name="batch" maxlength="40"></label><div id="tpeople"></div>
+<p id="terr" class="bad" role="alert"></p><div class="bar"><button class="main">Save</button><button type="button" id="tcancel">Cancel</button></div></form></dialog>
+<dialog id="udlg" aria-labelledby="utitle"><h2 id="utitle"></h2><div id="ulist"></div><div class="bar"><button class="main" id="uok"></button><button id="ucancel">Cancel</button></div></dialog>
 <dialog id="sdlg" aria-labelledby="stitle"><form id="sform"><h2 id="stitle"></h2>
 <label>Full name<input name="name" required maxlength="80"></label><label>Roll number<input name="roll" required maxlength="40" autocomplete="off"></label><label>Phone number<input name="phone" type="tel" required maxlength="16" autocomplete="off"></label><label>Batch (optional)<input name="batch" maxlength="40"></label>
 <p id="serr" class="bad" role="alert"></p><div class="bar"><button class="main">Save</button><button type="button" id="scancel">Cancel</button></div></form></dialog><div id="msg" role="status" hidden></div>
@@ -124,35 +132,41 @@ function open(t) {
 }
 
 const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const isTeam = () => data.settings.team_size > 1;
+const people = (s) => s.members.map((m) => `${m.name}, ${m.roll}, ${m.phone || "no phone"}`).join("\n");
+const hit = (s, q) => !q || `${s.roll} ${s.name} ${s.phone || ""} ${people(s)}`.toLowerCase().includes(q);
+const stray = (s) => isTeam() !== !!s.is_team; // left over from the other mode, can't log in
 const LABEL = { active: "Writing", finished: "Finished", waiting: "Logged in", absent: "Not logged in" };
 const REASON = { violations: "violations", time: "time up", admin: "ended by admin", submitted: "submitted" };
 function draw() {
   const s = data.settings, st = data.students;
   $("title").textContent = s.title;
+  for (const e of document.querySelectorAll("[data-one]")) e.textContent = isTeam() ? e.dataset.team : e.dataset.one;
   $("openState").textContent = s.is_open ? `Open for ${s.open_batch || "all batches"}` : "Closed to new starts";
   const batches = [...new Set(st.map((x) => x.batch).filter(Boolean))].sort(), sel = $("batch"), was = sel.dataset.ready ? sel.value : s.open_batch;
   sel.replaceChildren(new Option("All batches", ""), ...batches.map((b) => new Option(b, b)));
   sel.value = batches.includes(was) ? was : ""; sel.dataset.ready = 1; sel.disabled = !!s.is_open;
   $("toggle").textContent = s.is_open ? "Stop new starts" : "Open exam"; $("toggle").className = s.is_open ? "" : "main";
   const n = (f) => st.filter(f).length;
-  $("stats").replaceChildren(...[[st.length, "students"], [n((x) => x.status === "waiting"), "logged in, waiting"], [n((x) => x.status === "active"), "writing now"], [n((x) => x.status === "finished"), "finished"], [n((x) => x.violations), "with violations"], [data.questionCount, "questions in bank"]].map(([v, t]) => { const d = el("div"); d.append(el("b", v), el("span", t)); return d; }));
+  $("stats").replaceChildren(...[[st.filter((x) => !stray(x)).length, isTeam() ? "teams" : "students"], [n((x) => x.status === "waiting"), "logged in, waiting"], [n((x) => x.status === "active"), "writing now"], [n((x) => x.status === "finished"), "finished"], [n((x) => x.violations), "with violations"], [data.questionCount, "questions in bank"]].map(([v, t]) => { const d = el("div"); d.append(el("b", v), el("span", t)); return d; }));
   rows(); drawStudents();
 }
 function rows() {
   const q = $("find").value.trim().toLowerCase(), f = $("filter").value;
-  const list = data.students.filter((s) => (!q || (s.roll + " " + s.name).toLowerCase().includes(q)) && (!f || (f === "flag" ? s.violations > 0 : s.status === f)));
+  const list = data.students.filter((s) => hit(s, q) && (!f || (f === "flag" ? s.violations > 0 : s.status === f)));
   $("rows").replaceChildren(...list.map((s) => {
     const tr = el("tr"), on = s.status === "active", done = s.status === "finished", td = el("td");
     const btn = (t, a, ask) => { const b = el("button", t); b.onclick = act(async () => { if (ask && !confirm(ask)) return; await api("action", { roll: s.roll, action: a }); msg(`${t}: ${s.roll}`); await load(); }); td.append(b); };
     if (done) btn("Resume", "resume", `Let ${s.roll} continue with the time they had left and clear their violations?`);
     if (on) { btn("+5 min", "extend"); btn("End", "end", `End the exam for ${s.roll}?`); }
     if (s.logged_in) btn("Release login", "release", `Release ${s.roll} so they can log in on another computer?`);
-    tr.append(el("td", s.roll), el("td", s.name), el("td", s.batch), el("td", LABEL[s.status] + (done ? `, ${REASON[s.reason]}` : ""), "s-" + s.status),
+    const who = el("td", s.name); if (s.members.length) who.append(el("small", s.members.map((m) => m.roll).join(", ") + (s.login_by ? `. Logged in: ${s.login_by}` : "")));
+    tr.append(el("td", s.roll), who, el("td", s.batch), el("td", LABEL[s.status] + (done ? `, ${REASON[s.reason]}` : ""), "s-" + s.status),
       el("td", on ? mmss(s.remaining) : "", "num"), el("td", s.count === undefined ? "" : `${s.correct + s.wrong}/${s.count}`, "num"),
       el("td", s.violations || "", "num bad"), el("td", done ? `${s.score}/${s.total}` : "", "num"), td);
     return tr;
   }));
-  if (!list.length) { const td = el("td", data.students.length ? "No students match." : "No students yet. Add them in the Students tab."); td.colSpan = 9; const tr = el("tr"); tr.append(td); $("rows").append(tr); }
+  if (!list.length) { const td = el("td", data.students.length ? "No students match." : `Nobody yet. Add them in the ${isTeam() ? "Teams" : "Students"} tab.`); td.colSpan = 9; const tr = el("tr"); tr.append(td); $("rows").append(tr); }
 }
 $("find").oninput = $("filter").onchange = () => rows();
 $("toggle").onclick = act(async () => {
@@ -189,7 +203,8 @@ async function readCSV(input, need) {
 }
 /* ---- downloads: Excel, PDF or CSV ---- */
 let out = null;
-function save(name, rows) { out = { name: name.replace(".csv", ""), rows }; $("fdlg").showModal(); }
+function save(name, rows, pdf) { out = { name: name.replace(".csv", ""), rows, pdf: pdf || rows }; // pdf: a narrower table that fits a page
+  $("fdlg").showModal(); }
 function give(blob, name) { const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 function asCSV(rows) {
   const cell = (v) => { v = String(v ?? ""); if (/^[=+@\t]|^-(?!\d)/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v; };
@@ -211,10 +226,11 @@ function zip(files) { // plain zip without compression, enough for an .xlsx
 function asExcel(rows) {
   const x = (v) => String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = "http://schemas.openxmlformats.org/", S = M + "spreadsheetml/2006/main", R = M + "officeDocument/2006/relationships", P = M + "package/2006/";
-  const last = String.fromCharCode(64 + rows[0].length) + rows.length;
+  const col = (i) => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + (i % 26));
+  const last = col(rows[0].length - 1) + rows.length;
   const cols = rows[0].map((_, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(45, 4 + Math.max(...rows.map((r) => String(r[i] ?? "").length)))}" customWidth="1"/>`).join("");
   const body = rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => {
-    const at = `r="${String.fromCharCode(65 + j)}${i + 1}"${i ? "" : ' s="1"'}`;
+    const at = `r="${col(j)}${i + 1}"${i ? "" : ' s="1"'}`;
     return v === "" || v == null ? "" : typeof v === "number" ? `<c ${at}><v>${v}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
   }).join("") + "</row>").join("");
   return zip({
@@ -226,7 +242,7 @@ function asExcel(rows) {
     "xl/worksheets/sheet1.xml": `${H}<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${body}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`,
   });
 }
-function asPDF({ name, rows }) { // the browser's print screen has "Save as PDF"
+function asPDF({ name, pdf: rows }) { // the browser's print screen has "Save as PDF"
   const t = el("table"), head = el("thead"), body = el("tbody");
   rows.forEach((r, i) => { const tr = el("tr"); r.forEach((v) => tr.append(el(i ? "td" : "th", v ?? ""))); (i ? body : head).append(tr); });
   t.append(head, body);
@@ -260,21 +276,22 @@ async function loadQs() {
     tr.append(el("td", q.id), el("td", q.question, "wrap"), el("td", q.options.map((o, i) => "ABCD"[i] + ". " + o).join("\n"), "wrap"), td, el("td", q.marks, "num")); return tr;
   }));
 }
-$("sfile").onchange = act(async (e) => { const d = await api("students", { students: await readCSV(e.target, ["roll", "name"]) }); msg(`${d.count} students uploaded`); await load(); });
+$("sfile").onchange = act(async (e) => {
+  if (isTeam()) return uploadTeams(readTeams(await readCSV(e.target, []))); const d = await api("students", { students: await readCSV(e.target, ["roll", "name"]) }); msg(`${d.count} students uploaded`); await load(); });
 const when = (t) => (t ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 function drawStudents() {
   const on = !!data.settings.reg_open, q = $("sfind").value.trim().toLowerCase();
   $("link").value = location.origin + "/#register";
   $("regstate").textContent = on ? "Registration is open" : "Registration is closed";
   $("regtoggle").textContent = on ? "Close registration" : "Open registration"; $("regtoggle").className = on ? "" : "main";
-  const list = data.students.filter((s) => !q || `${s.roll} ${s.name} ${s.phone || ""}`.toLowerCase().includes(q));
-  $("scount").textContent = `${list.length} students`;
+  const list = data.students.filter((s) => hit(s, q));
+  $("scount").textContent = `${list.length} ${isTeam() ? "teams" : "students"}`;
   $("srows").replaceChildren(...list.map((s) => {
     const tr = el("tr"), td = el("td"), ed = el("button", "Edit"), rm = el("button", "Remove", "bad");
-    ed.onclick = () => edit(s);
+    ed.onclick = () => (s.is_team ? editTeam(s) : edit(s));
     rm.onclick = act(async () => { if (!confirm(`Remove ${s.roll}, ${s.name}?`)) return; await api("remove", { roll: s.roll }); msg(`${s.roll} removed`); await load(); });
-    td.append(ed); if (s.count === undefined) td.append(rm);
-    tr.append(el("td", s.roll), el("td", s.name), el("td", s.phone || "Not registered"), el("td", s.batch), el("td", when(s.registered_at)), td); return tr;
+    if (!stray(s)) td.append(ed); if (s.count === undefined) td.append(rm);
+    tr.append(el("td", s.roll), el("td", s.name), el("td", stray(s) ? (isTeam() ? "Not in a team, can't log in" : "Team, can't log in") : s.is_team ? people(s) : s.phone || "Not registered", stray(s) ? "bad" : "pl"), el("td", s.batch), el("td", when(s.registered_at)), td); return tr;
   }));
 }
 $("sfind").oninput = drawStudents;
@@ -287,17 +304,78 @@ function edit(s) {
   for (const k of ["name", "roll", "phone", "batch"]) f[k].value = (s && s[k]) || "";
   $("sdlg").showModal();
 }
-$("add").onclick = () => edit();
+$("add").onclick = () => (isTeam() ? editTeam() : edit());
+function editTeam(s) {
+  editing = s ? s.roll : ""; const f = $("tform").elements;
+  $("ttitle").textContent = s ? `Edit ${s.roll}` : "Add team"; $("terr").textContent = "";
+  f.name.value = s ? s.name : ""; f.batch.value = s ? s.batch : "";
+  const n = Math.max(data.settings.team_size, s ? s.members.length : 0);
+  $("tpeople").replaceChildren(...Array.from({ length: n }, (_, i) => {
+    const box = el("section"), row = el("div"), m = (s && s.members[i]) || {};
+    for (const [k, t] of [["name", "Full name"], ["roll", "Roll number"], ["phone", "Phone number"]]) {
+      const x = el("input"); x.dataset.k = k; x.placeholder = t; x.setAttribute("aria-label", `Member ${i + 1} ${t.toLowerCase()}`); x.value = m[k] || ""; x.autocomplete = "off"; row.append(x);
+    }
+    box.append(el("b", i ? `Member ${i + 1}` : "Member 1 (team leader)"), row); return box;
+  }));
+  $("tdlg").showModal();
+}
+$("tcancel").onclick = () => $("tdlg").close();
+$("tform").onsubmit = async (e) => {
+  e.preventDefault(); const f = $("tform").elements;
+  const members = [...$("tpeople").querySelectorAll("div")].map((d) => Object.fromEntries([...d.querySelectorAll("input")].map((i) => [i.dataset.k, i.value])));
+  try { const d = await api("team", { old: editing, name: f.name.value, batch: f.batch.value, members }); $("tdlg").close(); msg(`${d.id} saved`); await load(); }
+  catch (x) { $("terr").textContent = x.message; }
+};
+// Finds the columns of a Google Form export by their titles.
+function readTeams(rows) {
+  if (!rows.length) throw new Error("The file has no teams.");
+  const map = [], cols = Object.keys(rows[0]); let team, batch;
+  for (const c of cols) {
+    const t = c.replace(/10[\s-]*digits?/g, "").replace(/_/g, " "), lead = /lead|captain/.test(t), n = (t.match(/(?<!\d)([1-9])(?!\d)/) || [])[1];
+    const kind = /roll|regd|reg\.? ?(no|num)|registration|hall ?ticket/.test(t) ? "roll" : /phone|mobile|contact|whats ?app/.test(t) ? "phone" : /name/.test(t) ? "name" : "";
+    if (/^(batch|lab|slot)\b/.test(t)) batch ??= c;
+    else if (/team|group/.test(t) && !lead && !n && (kind === "name" || /^(team|group)$/.test(t.trim()))) team ??= c;
+    else if (kind && (lead || n)) { const at = lead ? 0 : Number(n); (map[at] ??= {})[kind] ??= c; }
+  }
+  const list = map.filter(Boolean);
+  if (!team) throw new Error('No "Team name" column found.');
+  if (!list.length || list.some((m) => !m.roll || !m.name)) throw new Error("Each member needs a name column and a roll number column, such as: Member 1 name, Member 1 roll number, Member 1 phone.");
+  return rows.map((r) => ({ name: r[team], batch: batch ? r[batch] : "", members: list.map((m) => ({ name: r[m.name], roll: r[m.roll], phone: m.phone ? r[m.phone] : "" })) }));
+}
+async function uploadTeams(teams) {
+  const d = await api("teams", { teams });
+  $("utitle").textContent = `${d.count} of ${teams.length} teams can be added`;
+  const part = (t, list) => { if (!list.length) return []; const u = el("ul"); u.append(...list.map((x) => el("li", x))); return [el("b", t), u]; };
+  $("ulist").replaceChildren(...(d.problems.length ? [] : [el("p", "No repeated roll numbers found.")]), ...part(`${d.problems.length} teams will be left out`, d.problems), ...part("Please check", d.warnings));
+  $("uok").textContent = `Save ${d.count} teams`; $("uok").disabled = !d.count;
+  $("uok").onclick = act(async () => { $("udlg").close(); const r = await api("teams", { teams, save: true }); msg(`${r.count} teams saved`); await load(); });
+  $("udlg").showModal();
+}
+$("ucancel").onclick = () => $("udlg").close();
 $("scancel").onclick = () => $("sdlg").close();
 $("sform").onsubmit = async (e) => {
   e.preventDefault(); const f = $("sform").elements;
   try { await api("student", { old: editing, name: f.name.value, roll: f.roll.value, phone: f.phone.value, batch: f.batch.value }); $("sdlg").close(); msg("Student saved"); await load(); }
   catch (x) { $("serr").textContent = x.message; }
 };
-$("list").onclick = act(async () => { await load(); save("student-details.csv", [["roll", "name", "phone", "batch", "added"], ...data.students.map((s) => [s.roll, s.name, s.phone, s.batch, when(s.registered_at)])]); });
+const span = () => Math.max(data.settings.team_size, ...data.students.map((s) => s.members.length));
+const memberHead = () => Array.from({ length: span() }, (_, i) => [`member ${i + 1} name`, `member ${i + 1} roll`, `member ${i + 1} phone`]).flat();
+const memberCells = (s) => Array.from({ length: span() }, (_, i) => { const m = s.members[i] || {}; return [m.name || "", m.roll || "", m.phone || ""]; }).flat();
+$("list").onclick = act(async () => { await load();
+  if (isTeam()) { const t = data.students.filter((s) => s.is_team); return save("team-details.csv", [["team id", "team name", "batch", "added", ...memberHead()], ...t.map((s) => [s.roll, s.name, s.batch, when(s.registered_at), ...memberCells(s)])],
+    [["team id", "team name", "batch", "members"], ...t.map((s) => [s.roll, s.name, s.batch, people(s)])]); }
+  save("student-details.csv", [["roll", "name", "phone", "batch", "added"], ...data.students.map((s) => [s.roll, s.name, s.phone, s.batch, when(s.registered_at)])]); });
 $("results").onclick = act(async () => {
   await load();
-  const done = data.students.filter((s) => s.count !== undefined).sort((a, b) => b.score - a.score || a.takenSec - b.takenSec);
+  const done = data.students.filter((s) => s.count !== undefined && !stray(s)).sort((a, b) => b.score - a.score || a.takenSec - b.takenSec);
+  if (isTeam()) {
+    const end = (s) => (s.count === undefined ? "did not start" : s.status === "active" ? "still writing" : REASON[s.reason]);
+    const all = [...done, ...data.students.filter((s) => s.count === undefined)].filter((s) => s.is_team), rank = (s) => (s.count === undefined ? "" : done.indexOf(s) + 1);
+    const nums = (s) => (s.count === undefined ? ["", "", "", "", "", "", ""] : [s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, Number((s.takenSec / 60).toFixed(1)), s.violations]);
+    return save("exam-results.csv", [["rank", "team id", "team name", "batch", "score", "out of", "correct", "wrong", "not answered", "minutes taken", "violations", "status", "logged in by", ...memberHead()],
+      ...all.map((s) => [rank(s), s.roll, s.name, s.batch, ...nums(s), end(s), s.login_by || "", ...memberCells(s)])],
+      [["rank", "team id", "team name", "members", "score", "out of", "minutes taken", "status"], ...all.map((s) => { const n = nums(s); return [rank(s), s.roll, s.name, s.members.map((m) => `${m.name} (${m.roll})`).join("\n"), n[0], n[1], n[5], end(s)]; })]);
+  }
   save("exam-results.csv", [["rank", "roll", "name", "phone", "batch", "score", "out of", "correct", "wrong", "not answered", "minutes taken", "violations", "status"],
     ...done.map((s, i) => [i + 1, s.roll, s.name, s.phone, s.batch, s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, Number((s.takenSec / 60).toFixed(1)), s.violations, s.status === "active" ? "still writing" : REASON[s.reason]]),
     ...data.students.filter((s) => s.count === undefined).map((s) => ["", s.roll, s.name, s.phone, s.batch, "", "", "", "", "", "", "", "did not start"])]);
