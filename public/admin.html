@@ -39,8 +39,9 @@ td button{padding:4px 9px;font-size:14px;margin-right:5px}
 .grid label{font-weight:600}.grid input:not([type=checkbox]){width:100%;margin-top:5px}.grid small{display:block;font-weight:400;color:var(--soft)}
 pre{background:#f2f4f8;padding:12px;border-radius:6px;overflow:auto;margin:0 0 14px;font-size:14px}
 #msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:8px;max-width:90vw;z-index:9}#msg.bad{background:var(--red)}
-#slips{display:none}
-@media print{body>*:not(#slips){display:none!important}#slips{display:grid!important;grid-template-columns:1fr 1fr;gap:0}body{background:#fff}.slip{border:1px dashed #888;padding:14px 18px;break-inside:avoid}.slip b{font-size:20px;letter-spacing:3px;font-family:Consolas,monospace}}
+#link{flex:1;min-width:220px}
+dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:min(420px,calc(100% - 32px))}dialog::backdrop{background:#14213a99}
+dialog label{display:block;font-weight:600;margin-top:12px}dialog input{width:100%;margin-top:4px}dialog .bar{margin:18px 0 0}
 </style>
 </head>
 <body>
@@ -65,10 +66,11 @@ Which data structure is FIFO?,Stack,Queue,Tree,Graph,B,1</pre>
   <div class="scroll"><table><thead><tr><th>#</th><th>Question</th><th>Options</th><th>Correct</th><th class="num">Marks</th></tr></thead><tbody id="qrows"></tbody></table></div>
 </section>
 <section id="t-students" hidden>
-  <div class="panel"><h2>Upload students</h2><p>Use a CSV file with these columns. Each new student gets a random exam code. Uploading again adds new students and keeps existing codes. Batch is optional.</p>
-  <pre>roll,name,batch
-Y23CS001,Student Name,Lab 1</pre>
-  <div class="bar"><label class="file main">Choose students CSV<input type="file" accept=".csv" id="sfile"></label><button id="codes">Download codes</button><button id="print">Print code slips</button></div></div>
+  <div class="panel"><h2>Registration</h2><p>Share this link before the event, and use it for on-the-spot registration too. Students enter their name, roll number and phone number.</p>
+  <div class="bar"><input id="link" readonly aria-label="Registration link"><button id="copy">Copy link</button><button id="regtoggle"></button><b id="regstate"></b></div></div>
+  <div class="bar"><button id="add" class="main">Add student</button><label class="file">Upload CSV<input type="file" accept=".csv" id="sfile"></label><button id="list">Download student details</button><input id="sfind" type="search" placeholder="Find roll, name or phone" aria-label="Find student"><span id="scount"></span></div>
+  <p>CSV columns: roll, name, phone, batch. Phone and batch are optional. A student listed without a phone adds it by registering.</p>
+  <div class="scroll"><table><thead><tr><th>Roll number</th><th>Name</th><th>Phone</th><th>Batch</th><th>Added</th><th>Actions</th></tr></thead><tbody id="srows"></tbody></table></div>
 </section>
 <section id="t-settings" hidden>
   <form class="panel" id="set"><h2>Exam rules</h2><p>Changes to duration and question count apply to students who have not started yet.</p>
@@ -84,7 +86,9 @@ Y23CS001,Student Name,Lab 1</pre>
   <div class="bar"><input id="del" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><label><input type="checkbox" id="delst"> Also delete the student list</label><button id="clear" class="bad">Clear data</button></div></div>
 </section>
 </main></div>
-<div id="slips"></div><div id="msg" role="status" hidden></div>
+<dialog id="sdlg" aria-labelledby="stitle"><form id="sform"><h2 id="stitle"></h2>
+<label>Full name<input name="name" required maxlength="80"></label><label>Roll number<input name="roll" required maxlength="40" autocomplete="off"></label><label>Phone number<input name="phone" type="tel" required maxlength="16" autocomplete="off"></label><label>Batch (optional)<input name="batch" maxlength="40"></label>
+<p id="serr" class="bad" role="alert"></p><div class="bar"><button class="main">Save</button><button type="button" id="scancel">Cancel</button></div></form></dialog><div id="msg" role="status" hidden></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -106,7 +110,7 @@ async function enter() {
   $("login").hidden = true; $("app").hidden = false; fillSettings(); open("live");
 }
 async function load() { data = await api("overview"); draw(); }
-setInterval(() => { if (data && tab === "live" && !document.hidden) load().catch(() => {}); }, 10000);
+setInterval(() => { if (data && (tab === "live" || tab === "students") && !document.hidden) load().catch(() => {}); }, 10000);
 
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => open(b.dataset.t);
 function open(t) {
@@ -129,7 +133,7 @@ function draw() {
   $("toggle").textContent = s.is_open ? "Stop new starts" : "Open exam"; $("toggle").className = s.is_open ? "" : "main";
   const n = (f) => st.filter(f).length;
   $("stats").replaceChildren(...[[st.length, "students"], [n((x) => x.status === "waiting"), "logged in, waiting"], [n((x) => x.status === "active"), "writing now"], [n((x) => x.status === "finished"), "finished"], [n((x) => x.violations), "with violations"], [data.questionCount, "questions in bank"]].map(([v, t]) => { const d = el("div"); d.append(el("b", v), el("span", t)); return d; }));
-  rows();
+  rows(); drawStudents();
 }
 function rows() {
   const q = $("find").value.trim().toLowerCase(), f = $("filter").value;
@@ -205,17 +209,46 @@ async function loadQs() {
   }));
 }
 $("sfile").onchange = act(async (e) => { const d = await api("students", { students: await readCSV(e.target, ["roll", "name"]) }); msg(`${d.count} students uploaded`); await load(); });
-$("codes").onclick = act(async () => save("exam-codes.csv", [["roll", "name", "batch", "code"], ...(await api("codes")).map((s) => [s.roll, s.name, s.batch, s.code])]));
-$("print").onclick = act(async () => {
-  $("slips").replaceChildren(...(await api("codes")).map((s) => { const d = el("div", undefined, "slip"); d.append(el("div", data.settings.title), el("div", `${s.roll}, ${s.name}` + (s.batch ? ` (${s.batch})` : "")), el("div", location.host), el("b", s.code)); return d; }));
-  print();
-});
+const when = (t) => (t ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+function drawStudents() {
+  const on = !!data.settings.reg_open, q = $("sfind").value.trim().toLowerCase();
+  $("link").value = location.origin + "/#register";
+  $("regstate").textContent = on ? "Registration is open" : "Registration is closed";
+  $("regtoggle").textContent = on ? "Close registration" : "Open registration"; $("regtoggle").className = on ? "" : "main";
+  const list = data.students.filter((s) => !q || `${s.roll} ${s.name} ${s.phone || ""}`.toLowerCase().includes(q));
+  $("scount").textContent = `${list.length} students`;
+  $("srows").replaceChildren(...list.map((s) => {
+    const tr = el("tr"), td = el("td"), ed = el("button", "Edit"), rm = el("button", "Remove", "bad");
+    ed.onclick = () => edit(s);
+    rm.onclick = act(async () => { if (!confirm(`Remove ${s.roll}, ${s.name}?`)) return; await api("remove", { roll: s.roll }); msg(`${s.roll} removed`); await load(); });
+    td.append(ed); if (s.count === undefined) td.append(rm);
+    tr.append(el("td", s.roll), el("td", s.name), el("td", s.phone || "Not registered"), el("td", s.batch), el("td", when(s.registered_at)), td); return tr;
+  }));
+}
+$("sfind").oninput = drawStudents;
+$("copy").onclick = act(async () => { try { await navigator.clipboard.writeText($("link").value); } catch { $("link").select(); document.execCommand("copy"); } msg("Link copied"); });
+$("regtoggle").onclick = act(async () => { await api("registration", { open: !data.settings.reg_open }); await load(); });
+let editing = "";
+function edit(s) {
+  editing = s ? s.roll : ""; const f = $("sform").elements;
+  $("stitle").textContent = s ? `Edit ${s.roll}` : "Add student"; $("serr").textContent = "";
+  for (const k of ["name", "roll", "phone", "batch"]) f[k].value = (s && s[k]) || "";
+  $("sdlg").showModal();
+}
+$("add").onclick = () => edit();
+$("scancel").onclick = () => $("sdlg").close();
+$("sform").onsubmit = async (e) => {
+  e.preventDefault(); const f = $("sform").elements;
+  try { await api("student", { old: editing, name: f.name.value, roll: f.roll.value, phone: f.phone.value, batch: f.batch.value }); $("sdlg").close(); msg("Student saved"); await load(); }
+  catch (x) { $("serr").textContent = x.message; }
+};
+$("list").onclick = act(async () => { await load(); save("student-details.csv", [["roll", "name", "phone", "batch", "added"], ...data.students.map((s) => [s.roll, s.name, s.phone, s.batch, when(s.registered_at)])]); });
 $("results").onclick = act(async () => {
   await load();
   const done = data.students.filter((s) => s.count !== undefined).sort((a, b) => b.score - a.score || a.takenSec - b.takenSec);
-  save("exam-results.csv", [["rank", "roll", "name", "batch", "score", "out of", "correct", "wrong", "not answered", "minutes taken", "violations", "status"],
-    ...done.map((s, i) => [i + 1, s.roll, s.name, s.batch, s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, (s.takenSec / 60).toFixed(1), s.violations, s.status === "active" ? "still writing" : REASON[s.reason]]),
-    ...data.students.filter((s) => s.count === undefined).map((s) => ["", s.roll, s.name, s.batch, "", "", "", "", "", "", "", "did not start"])]);
+  save("exam-results.csv", [["rank", "roll", "name", "phone", "batch", "score", "out of", "correct", "wrong", "not answered", "minutes taken", "violations", "status"],
+    ...done.map((s, i) => [i + 1, s.roll, s.name, s.phone, s.batch, s.score, s.total, s.correct, s.wrong, s.count - s.correct - s.wrong, (s.takenSec / 60).toFixed(1), s.violations, s.status === "active" ? "still writing" : REASON[s.reason]]),
+    ...data.students.filter((s) => s.count === undefined).map((s) => ["", s.roll, s.name, s.phone, s.batch, "", "", "", "", "", "", "", "did not start"])]);
 });
 $("vlog").onclick = act(async () => save("violation-log.csv", [["roll", "what happened", "time", "cleared by admin"], ...(await api("violations")).map((v) => [v.roll, v.type, new Date(v.at).toLocaleString("en-IN"), v.cleared ? "yes" : ""])]));
 

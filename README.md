@@ -20,12 +20,12 @@ To try it on your own PC first: make a file named `.dev.vars` containing `ADMIN_
 
 1. **Settings:** title, duration, questions per student, violation limit, negative marks.
 2. **Questions:** upload a CSV like `samples/questions.csv`. Put text that contains commas inside double quotes (Excel does this for you).
-3. **Students:** upload a CSV like `samples/students.csv`, then print the code slips.
+3. **Students:** press Open registration and share the link. Students enter name, roll number and phone number. You can also add students one by one or upload a CSV like `samples/students.csv`.
 4. Do a trial with 5 to 10 people on the real lab PCs. Then use Settings > Clear data.
 
 ## On the day
 
-1. Students log in and see the rules. Start stays locked.
+1. New students register on the spot with the same link. Everyone logs in with roll number + phone number and sees the rules. Start stays locked.
 2. Choose a batch (or all) and press **Open exam**. Each student's timer begins when they press Start.
 3. After everyone has started, press **Stop new starts**. Students already writing are not affected.
 4. When finished, press **Download results**.

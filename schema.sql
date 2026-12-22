@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS settings (
   negative REAL NOT NULL DEFAULT 0,            -- marks cut per wrong answer
   seb_only INTEGER NOT NULL DEFAULT 0,
   is_open INTEGER NOT NULL DEFAULT 0,
-  open_batch TEXT NOT NULL DEFAULT ''          -- '' = all batches
+  open_batch TEXT NOT NULL DEFAULT '',         -- '' = all batches
+  reg_open INTEGER NOT NULL DEFAULT 0          -- 1 = students can register themselves
 );
 INSERT OR IGNORE INTO settings (id) VALUES (1);
 
@@ -23,9 +24,11 @@ CREATE TABLE IF NOT EXISTS students (
   roll TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   batch TEXT NOT NULL DEFAULT '',
-  code TEXT NOT NULL,
+  code TEXT NOT NULL DEFAULT '',               -- not used any more
   device TEXT,
-  token TEXT
+  token TEXT,
+  phone TEXT,                                  -- login is roll number + phone
+  registered_at INTEGER
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS attempts (

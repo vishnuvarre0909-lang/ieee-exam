@@ -29,8 +29,33 @@ function shuffle(list) {
   }
   return a;
 }
-const newCode = () =>
-  Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[rand(31)]).join("");
+const ROLL = /^[A-Z0-9_\/.-]{1,40}$/;
+function cleanPhone(p) { // 10-digit Indian mobile number, or "" if not valid
+  const d = String(p ?? "").replace(/\D/g, "").replace(/^(0091|91|0)(?=\d{10}$)/, "");
+  return /^[6-9]\d{9}$/.test(d) ? d : "";
+}
+function person(b) {
+  const roll = cleanRoll(b.roll), phone = cleanPhone(b.phone);
+  const name = String(b.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!name) fail(400, "Enter the name.");
+  if (!ROLL.test(roll)) fail(400, "Enter a valid roll number, without spaces.");
+  if (!phone) fail(400, "Enter a valid 10-digit mobile number.");
+  return { roll, phone, name };
+}
+
+// Adds columns that databases made with the first version don't have.
+let ready = false;
+async function upgrade(db) {
+  if (ready) return;
+  const has = async (t, c) => !!(await db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name=?").bind(t, c).first());
+  for (const [t, c, type] of [["students", "phone", "TEXT"], ["students", "registered_at", "INTEGER"],
+    ["settings", "reg_open", "INTEGER NOT NULL DEFAULT 0"]]) {
+    if (await has(t, c)) continue;
+    try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run(); }
+    catch (e) { if (!(await has(t, c))) throw e; } // another request may have added it first
+  }
+  ready = true;
+}
 
 async function sameSecret(a, b) {
   const h = (s) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -94,6 +119,26 @@ async function student(path, req, db) {
   const now = Date.now();
   const cfg = await getSettings(db);
   if (!cfg) fail(500, "Database is not set up. Run schema.sql.");
+  if (path === "info") return { title: cfg.title, regOpen: !!cfg.reg_open };
+
+  if (path === "register") {
+    if (!cfg.reg_open) fail(403, "Registration is closed. Ask the organisers.");
+    const p = person(await body(req));
+    // Fills in the phone if the organisers already listed this roll number without one.
+    const r = await db.prepare(
+      `INSERT INTO students (roll,name,phone,registered_at,code)
+       SELECT ?1,?2,?3,?4,'' WHERE (SELECT COUNT(*) FROM students) < 5000
+       ON CONFLICT(roll) DO UPDATE SET name=excluded.name, phone=excluded.phone, registered_at=excluded.registered_at
+       WHERE students.phone IS NULL`
+    ).bind(p.roll, p.name, p.phone, now).run();
+    if (!r.meta.changes) {
+      const s = await db.prepare("SELECT phone FROM students WHERE roll=?").bind(p.roll).first();
+      if (!s) fail(403, "Registration is full. Ask the organisers.");
+      if (s.phone !== p.phone) fail(409, "This roll number is already registered with another phone number. Ask the organisers.");
+    }
+    return { roll: p.roll, already: !r.meta.changes };
+  }
+
   if (cfg.seb_only && !/\bSEB\b/.test(req.headers.get("user-agent") || ""))
     fail(403, "Open this exam in Safe Exam Browser.");
 
@@ -101,12 +146,13 @@ async function student(path, req, db) {
     const b = await body(req);
     const roll = cleanRoll(b.roll), device = String(b.device || "").slice(0, 64);
     const s = await db.prepare("SELECT * FROM students WHERE roll=?").bind(roll).first();
-    if (!s || !device || s.code !== String(b.code || "").trim().toUpperCase())
-      fail(401, "Roll number or exam code is wrong.");
+    if (!s || !device || !s.phone || s.phone !== cleanPhone(b.phone))
+      fail(401, "Roll number or phone number doesn't match. Register first if you haven't.");
     const token = crypto.randomUUID();
-    // Only the first machine can claim the login; the admin can release it.
+    // Once the exam has started it stays on that computer until the admin releases it.
+    // Before that, a new login replaces the old one (for example phone, then lab PC).
     const r = await db.prepare(
-      "UPDATE students SET device=?1, token=?2 WHERE roll=?3 AND (device IS NULL OR device=?1)"
+      "UPDATE students SET device=?1, token=?2 WHERE roll=?3 AND (device IS NULL OR device=?1 OR NOT EXISTS (SELECT 1 FROM attempts WHERE roll=?3))"
     ).bind(device, token, roll).run();
     if (!r.meta.changes) fail(409, "Already logged in on another computer. Call the invigilator.");
     const a = await getAttempt(db, roll);
@@ -118,6 +164,8 @@ async function student(path, req, db) {
   if (path === "state") return publicState(cfg, s, await getAttempt(db, s.roll), now);
 
   if (path === "start") {
+    if (/Mobi|Android|iPhone|iPad/i.test(req.headers.get("user-agent") || ""))
+      fail(403, "The exam works only on a computer. Log in on your lab PC.");
     let a = await getAttempt(db, s.roll);
     if (!a) {
       if (publicState(cfg, s, null, now).status !== "ready") fail(403, "The exam is not open yet.");
@@ -211,7 +259,7 @@ async function admin(path, req, env) {
     const [cfg, qs, st, at] = await db.batch([
       db.prepare("SELECT * FROM settings WHERE id=1"),
       db.prepare("SELECT id, answer, marks FROM questions"),
-      db.prepare("SELECT roll,name,batch,device IS NOT NULL AS logged_in FROM students ORDER BY roll"),
+      db.prepare("SELECT roll,name,batch,phone,registered_at,device IS NOT NULL AS logged_in FROM students ORDER BY roll"),
       db.prepare("SELECT * FROM attempts"),
     ]);
     const settings = cfg.results[0];
@@ -239,9 +287,6 @@ async function admin(path, req, env) {
     return (await db.prepare("SELECT * FROM questions ORDER BY id").all()).results
       .map((q) => ({ ...q, options: JSON.parse(q.options) }));
 
-  if (path === "codes")
-    return (await db.prepare("SELECT roll,name,batch,code FROM students ORDER BY batch,roll").all()).results;
-
   if (path === "violations")
     return (await db.prepare("SELECT roll,type,at,cleared FROM violations ORDER BY at").all()).results;
 
@@ -258,6 +303,33 @@ async function admin(path, req, env) {
       Math.round(num(b.per_student, 0, 1000, "Questions per student")),
       Math.round(num(b.max_violations, 1, 50, "Violation limit")),
       num(b.negative, 0, 100, "Negative marks"), b.seb_only ? 1 : 0).run();
+    return { ok: true };
+  }
+
+  if (path === "registration") {
+    await db.prepare("UPDATE settings SET reg_open=? WHERE id=1").bind(b.open ? 1 : 0).run();
+    return { ok: true };
+  }
+
+  if (path === "student") { // add one, or edit when "old" is given
+    const p = person(b), batch = String(b.batch || "").trim().slice(0, 40), old = cleanRoll(b.old);
+    if (old !== p.roll && (await db.prepare("SELECT 1 FROM students WHERE roll=?").bind(p.roll).first()))
+      fail(409, `${p.roll} is already in the list.`);
+    if (!old)
+      await db.prepare("INSERT INTO students (roll,name,phone,batch,registered_at,code) VALUES (?,?,?,?,?,'')")
+        .bind(p.roll, p.name, p.phone, batch, now).run();
+    else {
+      if (old !== p.roll && (await getAttempt(db, old))) fail(409, "This student has started, so the roll number can't change.");
+      await db.prepare("UPDATE students SET roll=?,name=?,phone=?,batch=? WHERE roll=?")
+        .bind(p.roll, p.name, p.phone, batch, old).run();
+    }
+    return { ok: true };
+  }
+
+  if (path === "remove") {
+    const roll = cleanRoll(b.roll);
+    if (await getAttempt(db, roll)) fail(409, "This student has started the exam and can't be removed.");
+    await db.prepare("DELETE FROM students WHERE roll=?").bind(roll).run();
     return { ok: true };
   }
 
@@ -302,18 +374,22 @@ async function admin(path, req, env) {
     const seen = new Set();
     const rows = list.map((s, i) => {
       const roll = cleanRoll(s.roll), name = String(s.name || "").trim();
-      if (!/^[A-Z0-9_\/.-]{1,40}$/.test(roll)) fail(400, `Row ${i + 1}: roll number "${roll}" is not valid.`);
+      if (!ROLL.test(roll)) fail(400, `Row ${i + 1}: roll number "${roll}" is not valid.`);
       if (!name) fail(400, `Row ${i + 1}: name is missing.`);
       if (seen.has(roll)) fail(400, `Roll number ${roll} appears twice.`);
       seen.add(roll);
-      return { roll, name, batch: String(s.batch || "").trim(), code: newCode() };
+      const phone = cleanPhone(s.phone);
+      if (s.phone && !phone) fail(400, `Row ${i + 1}: phone number "${s.phone}" is not valid.`);
+      return { roll, name, batch: String(s.batch || "").trim(), phone };
     });
-    // Existing students keep their code and login; only name and batch change.
+    // An empty phone or batch in the file never wipes one that is already saved.
     await db.prepare(
-      `INSERT INTO students (roll,name,batch,code)
-       SELECT value->>'roll', value->>'name', value->>'batch', value->>'code' FROM json_each(?) WHERE true
-       ON CONFLICT(roll) DO UPDATE SET name=excluded.name, batch=excluded.batch`
-    ).bind(JSON.stringify(rows)).run();
+      `INSERT INTO students (roll,name,batch,phone,registered_at,code)
+       SELECT value->>'roll', value->>'name', value->>'batch', NULLIF(value->>'phone',''), ?2, '' FROM json_each(?1) WHERE true
+       ON CONFLICT(roll) DO UPDATE SET name=excluded.name,
+         batch=CASE WHEN excluded.batch='' THEN students.batch ELSE excluded.batch END,
+         phone=COALESCE(excluded.phone, students.phone)`
+    ).bind(JSON.stringify(rows), now).run();
     return { count: rows.length };
   }
 
@@ -365,6 +441,7 @@ export default {
   async fetch(req, env) {
     const path = new URL(req.url).pathname;
     try {
+      if (path.startsWith("/api/")) await upgrade(env.DB);
       if (path.startsWith("/api/admin/")) return json(await admin(path.slice(11), req, env));
       if (path.startsWith("/api/")) {
         if (req.method !== "POST") fail(405, "Use POST");
